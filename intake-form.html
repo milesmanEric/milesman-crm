@@ -1372,10 +1372,13 @@
           // Bare URL, no name/email in the query string — the client types
           // that themselves on whichever option (online form or upload-a-PDF)
           // they end up choosing, rather than it appearing in the address bar.
-          var ccUploadUrl = 'https://themilesman.com/credit-card-authorization-upload/';
+          // Lands on the trip-request thank-you page first: Google Ads counts a
+          // conversion on that page load, and the page itself links on to the
+          // credit card authorization step.
+          var ccUploadUrl = 'https://themilesman.com/trip-request-thank-you/';
           okMsg.innerHTML +=
             '<div style="margin-top:16px;padding-top:16px;border-top:1px solid #6ee7b7;text-align:left;font-weight:400">'+
-              'Next, taking you to the credit card authorization form — nothing is charged until your booking is complete. '+
+              'Taking you to your confirmation page and the next step (credit card authorization — nothing is charged until your booking is complete). '+
               '<a href="'+ccUploadUrl+'" style="color:#065f46;font-weight:600">Click here if you\'re not redirected automatically.</a>'+
             '</div>';
           // Navigates window.top (not just this frame) so the client lands
