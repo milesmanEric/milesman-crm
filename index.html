@@ -200,6 +200,7 @@ tr:last-child td{border-bottom:none}
 .b-purple{background:#ede9fe;color:#5b21b6}
 .b-teal{background:#ccfbf1;color:#0f766e}
 .b-indigo{background:#e0e7ff;color:#4338ca}
+.b-yellow{background:#fef9c3;color:#713f12}
 .av{width:30px;height:30px;border-radius:50%;background:#dbeafe;color:#1e40af;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;flex-shrink:0}
 .search-row{display:flex;gap:8px;margin-bottom:14px}
 .search-row input,.search-row select{padding:8px 12px;border-radius:8px;border:1px solid #d1d5db;font-size:13px;font-family:inherit;color:#111;background:#fff}
@@ -11870,6 +11871,11 @@ function processContactFormRow(row, counters, msgId){
     title:'New contact form lead: '+client.name,
     dueDate:today(), done:false, clientId:client.id, vendorId:'', tripId:'',
     completionNoteType:'Lead',
+    // Auto-detection would otherwise badge this as "Client" (it has a
+    // clientId and nothing else linked) — overriding to the new "Lead"
+    // badge flags a brand-new contact-form prospect apart from an
+    // existing client's own tasks at a glance on the Planner page.
+    typeOverride:'lead',
     desc: leadDesc,
     createdAt: today(),
     sourceEmailId: msgId||''
@@ -23720,6 +23726,7 @@ function taskContactInfo(t){
     return {type:'corporate', badgeCls:'b-indigo', badgeLabel:'Corporate', phone:ovCcc?ovCcc.contact.phone:'', email:ovCcc?ovCcc.contact.email:''};
   }
   if(t.typeOverride==='client') return {type:'client', badgeCls:'b-blue', badgeLabel:'Client', phone:'', email:''};
+  if(t.typeOverride==='lead') return {type:'lead', badgeCls:'b-yellow', badgeLabel:'Lead', phone:'', email:''};
   if(t.typeOverride==='admin') return {type:'admin', badgeCls:'b-gray', badgeLabel:'Admin', phone:'', email:''};
   var vc = t.vendorContactId ? findVendorContact(t.vendorContactId) : null;
   if(vc) return {type:'supplier', badgeCls:'b-green', badgeLabel:'Supplier', phone:vc.contact.phone, email:vc.contact.email};
@@ -23872,6 +23879,7 @@ function renderPlanner(){
       '<select id="planner-type-filter">'+
         '<option value=""'+(typeFilter===''?' selected':'')+'>All Types</option>'+
         '<option value="client"'+(typeFilter==='client'?' selected':'')+'>Client</option>'+
+        '<option value="lead"'+(typeFilter==='lead'?' selected':'')+'>Lead</option>'+
         '<option value="supplier"'+(typeFilter==='supplier'?' selected':'')+'>Supplier</option>'+
         '<option value="vendor"'+(typeFilter==='vendor'?' selected':'')+'>Vendor</option>'+
         '<option value="community"'+(typeFilter==='community'?' selected':'')+'>Community</option>'+
@@ -27678,7 +27686,7 @@ function openTaskForm(id, prefillClientId){
       fld('Time', inp('tk-time','time',d.dueTime))+
       fld('Status','<select id="tk-done"><option value="0"'+(!d.done?' selected':'')+'>Open</option><option value="1"'+(d.done?' selected':'')+'>Done</option></select>')+
       fld('Type','<select id="tk-type"><option value=""'+(!d.typeOverride?' selected':'')+'>Auto (based on linked records)</option>'+
-        ['client','supplier','vendor','community','corporate','marketing','admin'].map(function(v){
+        ['client','lead','supplier','vendor','community','corporate','marketing','admin'].map(function(v){
           var label = v==='admin' ? 'Admin' : (v==='marketing' ? 'Marketing Plan' : v.charAt(0).toUpperCase()+v.slice(1));
           return '<option value="'+v+'"'+(d.typeOverride===v?' selected':'')+'>'+label+'</option>';
         }).join('')+
