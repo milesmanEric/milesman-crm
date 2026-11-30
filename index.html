@@ -4,6 +4,10 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Miles Man CRM</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#2563eb">
+<link rel="apple-touch-icon" href="assets/icons/icon-192.png">
+<script>if("serviceWorker"in navigator)window.addEventListener("load",function(){navigator.serviceWorker.register("sw.js").catch(function(){})})</script>
 <script src="https://apis.google.com/js/api.js"></script>
 <style>
 html,body{margin:0;padding:0;height:100%;background:#fff;color:#111;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Arial,sans-serif;font-size:14px}
@@ -262,6 +266,7 @@ tr:last-child td{border-bottom:none}
       <button class="nb" id="nb-communities">&#127961;&#65039; Communities <span class="nc" id="nc-communities">0</span></button>
       <button class="nb" id="nb-corporate">&#127970; Corporate <span class="nc" id="nc-corporate">0</span></button>
       <button class="nb" id="nb-trips">&#9992;&#65039; Trips <span class="nc" id="nc-trips">0</span></button>
+      <button class="nb" id="nb-audition-trips">&#127917; Audition Trips <span class="nc" id="nc-audition-trips">0</span></button>
       <button class="nb" id="nb-groups">&#128193; Groups <span class="nc" id="nc-groups">0</span></button>
       <button class="nb" id="nb-ccconsulting">&#128179; Credit Card Consulting</button>
       <button class="nb" id="nb-referrals">&#129309; Referrals and Promo</button>
@@ -285,6 +290,7 @@ tr:last-child td{border-bottom:none}
       <a class="nb" id="nb-mailchimp" href="https://admin.mailchimp.com/" target="_blank" rel="noopener">&#128226; Mailchimp</a>
       <a class="nb" id="nb-canva" href="https://www.canva.com/" target="_blank" rel="noopener">&#127912; Canva</a>
       <a class="nb" id="nb-vercel" href="https://vercel.com/miles-man-s-projects/milesman-auth" target="_blank" rel="noopener">&#9650; Vercel</a>
+      <a class="nb" id="nb-cloudflare" href="https://dash.cloudflare.com/" target="_blank" rel="noopener">&#9729;&#65039; Cloudflare</a>
       <a class="nb" id="nb-github" href="https://github.com/milesmanEric/milesman-crm" target="_blank" rel="noopener">&#128187; GitHub</a>
     </nav>
     <div class="sb-footer">
@@ -302,6 +308,7 @@ tr:last-child td{border-bottom:none}
         <div class="io-row">
           <button class="io-btn" id="btn-clients-csv">&#11015; Clients CSV</button>
           <button class="io-btn" id="btn-trips-csv">&#11015; Trips CSV</button>
+          <button class="io-btn" id="btn-gads-conversions-csv" title="Bookings from clients who came in through a Google ad, in Google Ads' upload format (Goals > Conversions > Uploads)">&#11015; Google Ads Bookings CSV</button>
         </div>
         <div class="io-row">
           <button class="io-btn" id="btn-backup">&#11015; Backup</button>
@@ -317,6 +324,7 @@ tr:last-child td{border-bottom:none}
         <button class="sync-btn" id="btn-sync-texts" style="color:#0891b2;border-color:#67e8f9">&#128241; Sync Texts</button>
         <button class="sync-btn" id="btn-log-mailchimp" style="color:#7c3aed;border-color:#c4b5fd">&#128226; Log Mailchimp Campaign</button>
         <button class="sync-btn" id="btn-sync-mailchimp" style="color:#7c3aed;border-color:#c4b5fd">&#128260; Sync Mailchimp Activity</button>
+        <button class="sync-btn" id="btn-copy-outlook-contacts" style="color:#2563eb;border-color:#93c5fd" title="Copies existing paying clients that have an email or phone into eric@themilesman.com's Outlook contacts (new paying clients are added automatically)">&#128100; Copy Clients to Outlook Contacts</button>
         <button class="sync-btn" id="btn-ms-signout" style="color:#888;border-color:#ddd;font-size:11px">&#128274; Reset Outlook Login</button>
       </div>
 
@@ -327,7 +335,7 @@ tr:last-child td{border-bottom:none}
         <button class="sync-btn" id="btn-clean-import-revenue" style="color:#7c3aed;border-color:#c4b5fd">&#129529; Clean &amp; Import Revenue File</button>
         <button class="sync-btn" id="btn-reset-revenue-import-history" style="color:#888;border-color:#ddd;font-size:11px" title="Lets the automatic Revenue Report email check re-fetch and re-attempt every report email again, instead of skipping ones it already saw">&#128260; Re-check All Revenue Report Emails</button>
         <button class="sync-btn" id="btn-reset-tripform-contactform-history" style="color:#888;border-color:#ddd;font-size:11px" title="Widens the Book a Trip / Contact Form email checks to look back 14 days for anything missed (e.g. after an Outlook outage) — already-imported submissions are left alone, only genuinely unseen ones get processed">&#128260; Re-check Book a Trip / Contact Form Emails (14 days)</button>
-        <button class="sync-btn" id="btn-pending-import-matches" style="color:#d97706;border-color:#fde68a" title="Revenue import rows that had no client match — Skip this row now saves them here instead of discarding them">&#9203; Pending Import Matches (<span id="nc-pending-import-matches">0</span>)</button>
+        <button class="sync-btn" id="btn-pending-import-matches" style="color:#d97706;border-color:#fde68a" title="Revenue import rows that had no client match (including names cut off in an emailed report) — match each to a client, or add it as a new one">&#9203; Pending Import Matches (<span id="nc-pending-import-matches">0</span>)</button>
         <button class="sync-btn" id="btn-reimport-tripform-emails" style="color:#888;border-color:#ddd;font-size:11px" title="Pick specific Book a Trip emails from the last 30 days and re-run them through the importer — for submissions that imported wrongly and can't be retried by the automatic check">&#128257; Re-import Book a Trip Emails...</button>
         <button class="sync-btn" id="btn-pending-traveler-matches" style="color:#d97706;border-color:#fde68a" title="Book a Trip form companion travelers (Traveler 2+) whose name didn't exactly match an existing client, but who share a last name with one — pick the right client instead of risking a silent duplicate">&#9203; Pending Traveler Matches (<span id="nc-pending-traveler-matches">0</span>)</button>
         <button class="sync-btn" id="btn-import-csv" style="color:#059669;border-color:#6ee7b7">&#128203; Import Clients CSV</button>
@@ -773,9 +781,12 @@ const MS_AUTH_SERVER   = 'https://milesman-auth.vercel.app'; // no secret in bro
 // Outlook connection to actually send mail, not just read it. Reconnect
 // Outlook once after this change — an existing mm_ms_refresh token
 // predating this scope doesn't retroactively gain it.
-const MS_SCOPE         = 'https://graph.microsoft.com/Mail.Read https://graph.microsoft.com/Mail.Send offline_access';
+// Contacts.ReadWrite (+ User.Read, to confirm which mailbox is connected) added
+// so new CRM clients are mirrored into eric@themilesman.com's Outlook contacts
+// (see syncNewClientsToOutlookContacts). Same one-time reconnect applies.
+const MS_SCOPE         = 'https://graph.microsoft.com/Mail.Read https://graph.microsoft.com/Mail.Send https://graph.microsoft.com/Contacts.ReadWrite https://graph.microsoft.com/User.Read offline_access';
 const MS_REDIRECT      = 'https://milesmaneric.github.io/milesman-crm';
-const DRIVE_CLIENT_ID  = '1055867383042-an9l58o1qg22pt7o4ak8vaneeftv54ib.apps.googleusercontent.com';
+const DRIVE_CLIENT_ID  = '493779520648-pnchnino12e0dc893do88bikt041u5sa.apps.googleusercontent.com';
 // "openid email" alongside drive.file so the same token exchange/refresh
 // also returns a Google ID token — used only by the Secure Sync feature
 // below (server-verified path), completely separate from the drive.file
@@ -973,13 +984,53 @@ function complianceSnapshot(){
     return (o && Array.isArray(o.items)) ? o : null;
   }catch(e){ return null; }
 }
+// The "already imported" email-id lists live in localStorage (per browser /
+// per app), not in `db`, so a second device — e.g. the desktop or Android app
+// pointed at the same Outlook inbox — would otherwise see every email as new
+// and import the same trips again. Folded into every outbound backup as
+// `processedImportIds` and UNION-merged on restore (never replaced), so a
+// restore can only ever make the "already imported" list longer.
+const PROCESSED_ID_KEYS = ['mm_tripform_processed_ids','mm_contactform_processed_ids','mm_revenuereport_processed_ids'];
+function processedIdsSnapshot(){
+  var out = {}, any = false;
+  PROCESSED_ID_KEYS.forEach(function(k){
+    try{
+      var a = JSON.parse(localStorage.getItem(k)||'[]');
+      if(Array.isArray(a) && a.length){ out[k] = a; any = true; }
+    }catch(e){}
+  });
+  return any ? out : null;
+}
+function applyProcessedIdsFromBackup(d){
+  try{
+    var p = d && d.processedImportIds;
+    if(d && d.processedImportIds) delete d.processedImportIds;
+    if(!p || typeof p!=='object') return;
+    PROCESSED_ID_KEYS.forEach(function(k){
+      if(!Array.isArray(p[k])) return;
+      var cur = [];
+      try{ cur = JSON.parse(localStorage.getItem(k)||'[]'); }catch(e){}
+      if(!Array.isArray(cur)) cur = [];
+      var merged = cur.slice();
+      p[k].forEach(function(id){ if(typeof id==='string' && merged.indexOf(id)===-1) merged.push(id); });
+      if(merged.length > 500) merged = merged.slice(merged.length-500);
+      localStorage.setItem(k, JSON.stringify(merged));
+    });
+    debugLog('Restore: merged "already imported" email-id lists from backup');
+  }catch(e){ debugLog('Processed-ids restore failed: '+e.message); }
+}
 function backupPayload(space){
   var c = complianceSnapshot();
-  return JSON.stringify(c ? Object.assign({}, db, {complianceTracker:c}) : db, null, space);
+  var ids = processedIdsSnapshot();
+  var extra = {};
+  if(c) extra.complianceTracker = c;
+  if(ids) extra.processedImportIds = ids;
+  return JSON.stringify(Object.keys(extra).length ? Object.assign({}, db, extra) : db, null, space);
 }
 // Returns true if tracker data was found in the backup and applied. Keeps the
 // previous local copy under a _prev key so a restore can never destroy it.
 function applyComplianceFromBackup(d){
+  applyProcessedIdsFromBackup(d);
   try{
     var c = d && d.complianceTracker;
     if(!c || !Array.isArray(c.items)) return false;
@@ -1320,7 +1371,7 @@ function quoteTableStructure(cfg){
   return structure;
 }
 const STATUSES = ['Planning','Confirmed','Upcoming','In Progress','Completed','Cancelled'];
-const TYPES    = ['Leisure','Business','Honeymoon','Family','Adventure','Cruise'];
+const TYPES    = ['Leisure','Business','Honeymoon','Family','Adventure','Cruise','Audition'];
 const CLASSES  = ['Basic Economy','Economy','Premium Economy','Business','First'];
 const THIRD_PARTY_AGENCIES = ['American Express Travel','Chase Travel','Rail Europe'];
 const FOREIGN_CURRENCIES = ['EUR - Euro','GBP - British Pound','CAD - Canadian Dollar','AUD - Australian Dollar','MXN - Mexican Peso','JPY - Japanese Yen','CHF - Swiss Franc','NZD - New Zealand Dollar','Other'];
@@ -1607,7 +1658,7 @@ const DEFAULT_BOOKMARKS = [
   {name:'AwardWallet', url:'https://www.awardwallet.com', category:'Award Tools', audience:'Travel Agent', notes:'tracks client mileage/points balances across programs'}
 ];
 
-let db = {clients:[],trips:[],vendors:[],bizVendors:[],communities:[],corporateClients:[],planner:[],bookmarks:[],savedReports:[],groups:[],marketingPlan:[],pendingImportMatches:[],pendingTravelerMatches:[],jetpackRemovalQueue:[],payments:[],surveyResponses:[],reportTotals:{}};
+let db = {clients:[],trips:[],vendors:[],bizVendors:[],communities:[],corporateClients:[],planner:[],bookmarks:[],savedReports:[],groups:[],marketingPlan:[],pendingImportMatches:[],discardedImportSigs:[],pendingTravelerMatches:[],auditionTrips:[],jetpackRemovalQueue:[],payments:[],surveyResponses:[],reportTotals:{}};
 // Diagnostic tracer for the repeated data-wipe incidents (Sept 1/2/4) —
 // db.clients/db.trips have gone empty in memory mid-session for a reason
 // never caught in the act, only ever inferred afterward from Drive backup
@@ -2421,6 +2472,8 @@ function saveDB(){
       toast('Warning: local data just dropped to '+wipeMsg+' — if this wasn\'t intentional, stop editing and use Restore before more changes get saved over it','err');
     }
   }
+  // Mirror any brand-new client into Outlook contacts (debounced, async).
+  try{ scheduleOutlookContactSync(); }catch(e){}
   try{
     var json = JSON.stringify(db);
     if(!window._loggedDbSize){
@@ -2554,6 +2607,7 @@ async function loadDB(){
     db.groups=Array.isArray(d.groups)?d.groups:[];
     db.marketingPlan=Array.isArray(d.marketingPlan)?d.marketingPlan:[];
     db.pendingImportMatches=Array.isArray(d.pendingImportMatches)?d.pendingImportMatches:[];
+    db.discardedImportSigs=Array.isArray(d.discardedImportSigs)?d.discardedImportSigs:[];
     db.pendingTravelerMatches=Array.isArray(d.pendingTravelerMatches)?d.pendingTravelerMatches:[];
     db.payments=Array.isArray(d.payments)?d.payments:[];
     // Latest-known figure per auto-detected QuickBooks report (see
@@ -2569,6 +2623,7 @@ async function loadDB(){
     // flagJetpackManualRemoval() for why this can't be automated.
     db.jetpackRemovalQueue=Array.isArray(d.jetpackRemovalQueue)?d.jetpackRemovalQueue:[];
     db.surveyResponses=Array.isArray(d.surveyResponses)?d.surveyResponses:[];
+    db.auditionTrips=Array.isArray(d.auditionTrips)?d.auditionTrips:[];
     // Always normalize client names to 'Last, First' format on every load
     // (safe to run repeatedly since it skips names that already have a comma)
     var migrated=0;
@@ -3005,7 +3060,7 @@ function toast(msg,type='ok'){
 }
 
 // ── Badges ────────────────────────────────────────────────────────────────
-const BCLS={Confirmed:'b-green',Planning:'b-amber',Completed:'b-blue',Cancelled:'b-red',Upcoming:'b-amber',Elite:'b-amber',Gold:'b-amber',Standard:'b-gray',Platinum:'b-blue',Leisure:'b-blue',Business:'b-gray',Honeymoon:'b-green',Family:'b-green',Adventure:'b-amber',Cruise:'b-blue',First:'b-blue','Premium Economy':'b-amber',Economy:'b-gray',Pending:'b-amber',Paid:'b-green'};
+const BCLS={Confirmed:'b-green',Planning:'b-amber',Completed:'b-blue',Cancelled:'b-red',Upcoming:'b-amber',Elite:'b-amber',Gold:'b-amber',Standard:'b-gray',Platinum:'b-blue',Leisure:'b-blue',Business:'b-gray',Honeymoon:'b-green',Family:'b-green',Adventure:'b-amber',Cruise:'b-blue',Audition:'b-amber',First:'b-blue','Premium Economy':'b-amber',Economy:'b-gray',Pending:'b-amber',Paid:'b-green'};
 const badge = l => '<span class="badge '+(BCLS[l]||'b-gray')+'">'+(l||'')+'</span>';
 const av = (name,sz) => { sz=sz||30; var fn=getFirstName(name)||name||'?'; return '<div class="av" style="width:'+sz+'px;height:'+sz+'px;font-size:'+Math.round(sz*.4)+'px">'+fn[0].toUpperCase()+'</div>'; };
 
@@ -5109,10 +5164,12 @@ async function driveRestore(){
         groups:Array.isArray(d.groups)?d.groups:[],
         marketingPlan:Array.isArray(d.marketingPlan)?d.marketingPlan:[],
         pendingImportMatches:Array.isArray(d.pendingImportMatches)?d.pendingImportMatches:[],
+        discardedImportSigs:Array.isArray(d.discardedImportSigs)?d.discardedImportSigs:[],
         pendingTravelerMatches:Array.isArray(d.pendingTravelerMatches)?d.pendingTravelerMatches:[],
         jetpackRemovalQueue:Array.isArray(d.jetpackRemovalQueue)?d.jetpackRemovalQueue:[],
         payments:Array.isArray(d.payments)?d.payments:[],
-        surveyResponses:Array.isArray(d.surveyResponses)?d.surveyResponses:[]
+        surveyResponses:Array.isArray(d.surveyResponses)?d.surveyResponses:[],
+        auditionTrips:Array.isArray(d.auditionTrips)?d.auditionTrips:[]
       };
       instrumentDbWipeTracing();
       var _compRestored = applyComplianceFromBackup(d);
@@ -5189,10 +5246,25 @@ async function secureSyncBackup(){
       return;
     }
     debugLog('Secure Sync: uploading...');
+    // Vercel rejects any request body over 4.5 MB before the function even
+    // runs (surfaces here as a bare "Failed to fetch" — no CORS headers on
+    // that error). The full db is bigger than that as plain JSON, so gzip it
+    // first; JSON of this shape compresses roughly 8-10x. The server detects
+    // gzip by its magic bytes. Falls back to plain JSON where
+    // CompressionStream isn't available (small databases still work).
+    const payloadText = backupPayload();
+    let reqBody = payloadText, reqType = 'application/json';
+    if(typeof CompressionStream === 'function'){
+      try{
+        const gz = await new Response(new Blob([payloadText]).stream().pipeThrough(new CompressionStream('gzip'))).blob();
+        reqBody = gz; reqType = 'application/octet-stream';
+        debugLog('Secure Sync: compressed '+(payloadText.length/1048576).toFixed(2)+' MB -> '+(gz.size/1048576).toFixed(2)+' MB');
+      }catch(ce){ debugLog('Secure Sync: compression failed, sending uncompressed ('+ce.message+')'); }
+    }
     const r = await fetch(DRIVE_AUTH_SERVER+'/api/secure-sync',{
       method:'POST',
-      headers:{'Content-Type':'application/json','Authorization':'Bearer '+idToken},
-      body: backupPayload()
+      headers:{'Content-Type':reqType,'Authorization':'Bearer '+idToken},
+      body: reqBody
     });
     const d = await r.json();
     if(!r.ok){
@@ -5251,10 +5323,12 @@ async function secureSyncRestore(){
         groups:Array.isArray(d.groups)?d.groups:[],
         marketingPlan:Array.isArray(d.marketingPlan)?d.marketingPlan:[],
         pendingImportMatches:Array.isArray(d.pendingImportMatches)?d.pendingImportMatches:[],
+        discardedImportSigs:Array.isArray(d.discardedImportSigs)?d.discardedImportSigs:[],
         pendingTravelerMatches:Array.isArray(d.pendingTravelerMatches)?d.pendingTravelerMatches:[],
         jetpackRemovalQueue:Array.isArray(d.jetpackRemovalQueue)?d.jetpackRemovalQueue:[],
         payments:Array.isArray(d.payments)?d.payments:[],
-        surveyResponses:Array.isArray(d.surveyResponses)?d.surveyResponses:[]
+        surveyResponses:Array.isArray(d.surveyResponses)?d.surveyResponses:[],
+        auditionTrips:Array.isArray(d.auditionTrips)?d.auditionTrips:[]
       };
       instrumentDbWipeTracing();
       var _compRestored = applyComplianceFromBackup(d);
@@ -5562,6 +5636,215 @@ function autoSyncSubscriberToJetpack(client){
       toast('Jetpack sync failed for '+client.email+': '+msg,'err');
     }
   });
+}
+
+// Clients created by an email import (Book a Trip form, contact form, an
+// additional traveler, a resolved Pending Traveler Match) are created with
+// isSubscriber:true, but unlike the Add Client form they used to never push
+// that to Mailchimp/Jetpack, so they showed as subscribers in the CRM only.
+// Called right after such a client is pushed onto db.clients. Both syncs are
+// silent no-ops when the connection isn't set up on this device, and skip
+// clients with no email.
+function autoSyncNewImportedSubscriber(client){
+  if(!client || !client.isSubscriber || !client.email) return;
+  autoSyncSubscriberToMailchimp(client);
+  autoSyncSubscriberToJetpack(client);
+}
+
+// ── Outlook Contacts auto-sync ──────────────────────────────────────────────
+// Every new client (any creation path — Add Client form, email imports, blog
+// follower sync, the Assistant's create_client, ...) is mirrored into the
+// Outlook/Microsoft 365 contacts of OUTLOOK_CONTACTS_ACCOUNT through the same
+// Outlook connection the email imports use (needs the Contacts.ReadWrite
+// scope — reconnect Outlook once after this shipped). Rather than patch each of
+// the ~10 places that push onto db.clients, saveDB() calls
+// scheduleOutlookContactSync(), which finds clients that have no
+// outlookContactId yet and creates their contact. State lives on the client
+// record (outlookContactId), so it syncs across devices via backups and a
+// second device never re-creates it. Only clients joined on/after
+// OUTLOOK_CONTACTS_START are considered, so the existing client list isn't
+// bulk-uploaded. Clients with neither an email nor a phone wait until they
+// have one. Create-only: later edits to a client are not pushed.
+var OUTLOOK_CONTACTS_ACCOUNT = 'eric@themilesman.com';
+var OUTLOOK_CONTACTS_START   = '2026-11-27';
+var _ocTimer = null, _ocRunning = false, _ocBlockedUntil = 0, _ocAccountOk = null, _ocWarned = {};
+
+function scheduleOutlookContactSync(){
+  if(_ocTimer || _ocRunning) return;
+  _ocTimer = setTimeout(function(){ _ocTimer = null; syncNewClientsToOutlookContacts(); }, 3000);
+}
+function clientsNeedingOutlookContact(){
+  return (db.clients||[]).filter(function(c){
+    return c && c.id && c.isPayingClient && !c.outlookContactId && (c.joined||'')>=OUTLOOK_CONTACTS_START &&
+      ((c.email||'').trim() || (c.phone||'').trim());
+  });
+}
+function _ocWarnOnce(key, msg){
+  if(_ocWarned[key]) return;
+  _ocWarned[key] = true;
+  toast(msg,'err');
+}
+async function _ocGraph(token, method, url, body){
+  var r, attempt = 0;
+  while(true){
+    r = await fetch('https://graph.microsoft.com/v1.0'+url, {
+      method: method,
+      headers: Object.assign({'Authorization':'Bearer '+token}, body?{'Content-Type':'application/json'}:{}),
+      body: body ? JSON.stringify(body) : undefined
+    });
+    // Graph throttles bursts (the bulk copy below); honor Retry-After and retry.
+    if(r.status===429 && attempt<4){
+      attempt++;
+      var wait = Math.min(60, parseInt(r.headers.get('Retry-After')||'5',10)||5);
+      await new Promise(function(res){ setTimeout(res, wait*1000); });
+      continue;
+    }
+    break;
+  }
+  var d = await r.json().catch(function(){ return {}; });
+  if(!r.ok){
+    var err = new Error((d && d.error && d.error.message) || ('Graph returned '+r.status));
+    err.status = r.status;
+    throw err;
+  }
+  return d;
+}
+// Confirms the connected Outlook is OUTLOOK_CONTACTS_ACCOUNT before writing
+// anything into its contacts. An unreadable /me result is treated as
+// inconclusive (proceed) — only a positive mismatch blocks.
+async function _ocCheckAccount(token){
+  if(_ocAccountOk!==null) return _ocAccountOk;
+  try{
+    var me = await _ocGraph(token,'GET','/me?$select=mail,userPrincipalName,proxyAddresses');
+    var want = OUTLOOK_CONTACTS_ACCOUNT.toLowerCase();
+    var all = [me.mail, me.userPrincipalName].concat(me.proxyAddresses||[]).map(function(s){
+      return String(s||'').toLowerCase().replace(/^smtp:/,'');
+    });
+    _ocAccountOk = all.indexOf(want)!==-1;
+    if(!_ocAccountOk){
+      debugLog('Outlook contacts: connected account is '+(me.mail||me.userPrincipalName)+', not '+OUTLOOK_CONTACTS_ACCOUNT+' — skipping contact sync');
+      _ocWarnOnce('acct','Outlook is connected as '+(me.mail||me.userPrincipalName)+', not '+OUTLOOK_CONTACTS_ACCOUNT+' — new clients are not being added to contacts. Sign out of Outlook and reconnect with the right account.');
+    }
+    return _ocAccountOk;
+  }catch(e){
+    return true;
+  }
+}
+function _ocBuildContact(c){
+  var email = (c.email||'').trim(), phone = (c.phone||'').trim();
+  var nameIsEmail = (c.name||'').indexOf('@')!==-1;
+  var first = nameIsEmail ? '' : (getFirstName(c.name)||'');
+  var last  = nameIsEmail ? '' : (getLastName(c.name)||'');
+  var contact = {
+    displayName: nameIsEmail ? (email||c.name) : (((first+' '+last).trim())||c.name||email),
+    categories: ['Miles Man CRM']
+  };
+  if(first) contact.givenName = first;
+  if(last)  contact.surname = last;
+  if(email) contact.emailAddresses = [{address:email, name:contact.displayName}];
+  if(phone) contact.mobilePhone = phone;
+  if(c.streetAddress||c.city||c.state||c.zip){
+    contact.homeAddress = {street:c.streetAddress||'', city:c.city||'', state:c.state||'', postalCode:c.zip||''};
+  }
+  return contact;
+}
+async function _ocCreateFor(token, c){
+  var email = (c.email||'').trim();
+  // Don't duplicate a contact that already exists (e.g. created by hand, or
+  // by a second device that raced this one).
+  if(email){
+    var q = "emailAddresses/any(a:a/address eq '"+email.replace(/'/g,"''")+"')";
+    var found = await _ocGraph(token,'GET','/me/contacts?$select=id&$top=1&$filter='+encodeURIComponent(q));
+    if(found.value && found.value.length) return found.value[0].id;
+  }else if(c.name){
+    var q2 = "displayName eq '"+_ocBuildContact(c).displayName.replace(/'/g,"''")+"'";
+    var found2 = await _ocGraph(token,'GET','/me/contacts?$select=id&$top=1&$filter='+encodeURIComponent(q2));
+    if(found2.value && found2.value.length) return found2.value[0].id;
+  }
+  var created = await _ocGraph(token,'POST','/me/contacts',_ocBuildContact(c));
+  return created.id;
+}
+async function syncNewClientsToOutlookContacts(){
+  if(_ocRunning || Date.now()<_ocBlockedUntil) return;
+  if(!clientsNeedingOutlookContact().length) return;
+  _ocRunning = true;
+  var changed = false;
+  try{
+    var token = await getValidMsToken(false);
+    if(!token) return; // Outlook isn't connected on this device — nothing to do
+    if(!(await _ocCheckAccount(token))){ _ocBlockedUntil = Date.now()+3600000; return; }
+    var todo = clientsNeedingOutlookContact();
+    for(var i=0;i<todo.length;i++){
+      var c = todo[i];
+      var contactId = await _ocCreateFor(token, c);
+      // Re-find the live record: db.clients may have been replaced (edit,
+      // restore) while the request was in flight.
+      var live = db.clients.find(function(x){ return x.id===c.id; });
+      if(live && !live.outlookContactId){ live.outlookContactId = contactId; changed = true; }
+      debugLog('Outlook contacts: added '+(c.name||c.email)+' to '+OUTLOOK_CONTACTS_ACCOUNT);
+    }
+  }catch(e){
+    var msg = (e&&e.message)||String(e);
+    debugLog('Outlook contacts: sync failed — '+msg);
+    if(e && (e.status===401 || e.status===403)){
+      // Token predates the Contacts.ReadWrite scope — needs a reconnect.
+      _ocBlockedUntil = Date.now()+3600000;
+      _ocWarnOnce('scope','New clients can\'t be added to Outlook contacts yet — sign out of Outlook (File menu) and click Sync to reconnect and grant contacts permission.');
+    }else{
+      _ocBlockedUntil = Date.now()+600000;
+    }
+  }finally{
+    _ocRunning = false;
+    if(changed) saveDB();
+  }
+}
+
+// One-time (re-runnable) bulk copy of the clients that existed before the
+// automatic sync above, triggered by the "Copy Clients to Outlook Contacts"
+// button in the Email menu. Same create/dedupe rules, but ignores the
+// OUTLOOK_CONTACTS_START cutoff. Holds _ocRunning so the automatic sync
+// doesn't interleave, and saves ids in batches so an interruption loses little.
+async function copyExistingClientsToOutlookContacts(){
+  if(_ocRunning){ toast('An Outlook contacts sync is already running — try again in a moment','err'); return; }
+  var todo = (db.clients||[]).filter(function(c){
+    return c && c.id && c.isPayingClient && !c.outlookContactId && (c.name||'').trim() && ((c.email||'').trim()||(c.phone||'').trim());
+  });
+  if(!todo.length){ toast('Every paying client with an email or phone is already in Outlook contacts'); return; }
+  if(!confirm('Copy '+todo.length+' paying client'+(todo.length!==1?'s':'')+' (those with an email or phone) to the Outlook contacts of '+OUTLOOK_CONTACTS_ACCOUNT+'?\n\nContacts that already exist (same email) are reused, not duplicated. This may take a few minutes.')) return;
+  _ocRunning = true;
+  var done = 0, failed = 0, sinceSave = 0;
+  try{
+    var token = await getValidMsToken(false);
+    if(!token){ toast('Outlook isn\'t connected — click Sync Outlook Emails first','err'); return; }
+    _ocBlockedUntil = 0;
+    if(!(await _ocCheckAccount(token))) return;
+    for(var i=0;i<todo.length;i++){
+      var c = todo[i];
+      try{
+        var contactId = await _ocCreateFor(token, c);
+        var live = db.clients.find(function(x){ return x.id===c.id; });
+        if(live && !live.outlookContactId){ live.outlookContactId = contactId; sinceSave++; }
+        done++;
+      }catch(e){
+        if(e && (e.status===401 || e.status===403)) throw e;
+        failed++;
+        debugLog('Outlook contacts: bulk copy failed for '+(c.name||c.email)+' — '+((e&&e.message)||e));
+      }
+      if(sinceSave>=25){ saveDB(); sinceSave = 0; }
+      if((i+1)%10===0) toast('Copying clients to Outlook contacts… '+(i+1)+' of '+todo.length);
+    }
+    toast('Copied '+done+' client'+(done!==1?'s':'')+' to Outlook contacts'+(failed?' ('+failed+' failed — see Debug Log)':''));
+  }catch(e){
+    debugLog('Outlook contacts: bulk copy stopped — '+((e&&e.message)||e));
+    if(e && (e.status===401 || e.status===403)){
+      toast('Outlook contacts permission missing — Reset Outlook Login, then Sync Outlook Emails to reconnect, then try again.','err');
+    }else{
+      toast('Copy to Outlook contacts stopped after '+done+': '+((e&&e.message)||e),'err');
+    }
+  }finally{
+    _ocRunning = false;
+    if(sinceSave) saveDB();
+  }
 }
 
 // ── Jetpack Manual-Removal Queue ────────────────────────────────────────────
@@ -6023,7 +6306,95 @@ async function getLatestSentCampaign(){
   };
 }
 
+// Watermark: send_time (ISO) of the newest Mailchimp campaign already
+// processed by the sync, so the next run only looks at campaigns sent after
+// it. Per-client `mcKey` notes still make logging idempotent either way.
+const MAILCHIMP_SYNCED_KEY = 'mm_mailchimp_last_synced_send_time';
+let _mcSyncRunning = false;
+
+// Every sent campaign newer than `sinceIso` (up to 20, oldest first), each
+// with its body. With no watermark yet, only the single newest campaign is
+// returned — a first run shouldn't backfill the whole send history.
+async function getSentCampaignsSince(sinceIso){
+  const d = await mailchimpProxyGet('/campaigns?count=20&sort_field=send_time&sort_dir=DESC&status=sent');
+  var list = (d.campaigns||[]).filter(function(c){return c.send_time;});
+  if(sinceIso){
+    var since = new Date(sinceIso).getTime();
+    list = list.filter(function(c){return new Date(c.send_time).getTime() > since;});
+  }else{
+    list = list.slice(0,1);
+  }
+  list.sort(function(a,b){return new Date(a.send_time)-new Date(b.send_time);});
+  const out = [];
+  for(const c of list){
+    const content = await mailchimpProxyGet('/campaigns/'+c.id+'/content');
+    var body = (content.plain_text||'').trim();
+    if(!body && content.html) body = stripHtml(content.html);
+    out.push({
+      id: c.id,
+      subject: (c.settings && (c.settings.subject_line || c.settings.title)) || '(no subject)',
+      sendTime: c.send_time,
+      body: body
+    });
+  }
+  return out;
+}
+
+// Lowercased email addresses of everyone a campaign was sent to — one
+// paged request series per campaign instead of one request per client.
+async function getCampaignRecipientEmails(campaignId){
+  const emails = new Set();
+  var offset = 0;
+  while(true){
+    const r = await mailchimpProxyGet('/reports/'+campaignId+'/sent-to?count=1000&offset='+offset);
+    const rows = r.sent_to||[];
+    rows.forEach(function(x){ if(x.email_address) emails.add(String(x.email_address).trim().toLowerCase()); });
+    offset += rows.length;
+    if(!rows.length || offset >= (r.total_items||0)) break;
+  }
+  return emails;
+}
+
+// Logs each given campaign as a "Mailchimp Email Sent" note on every client
+// who received it. Returns {newNotes, errors}. Does not save/render.
+async function logMailchimpCampaignsToClients(campaigns){
+  var newNotes = 0, errors = 0;
+  for(const campaign of campaigns){
+    var recipients;
+    try{
+      recipients = await getCampaignRecipientEmails(campaign.id);
+    }catch(e){
+      errors++;
+      debugLog('Mailchimp: could not load recipients for "'+campaign.subject+'" — '+(e&&e.message||e));
+      continue;
+    }
+    debugLog('Mailchimp: "'+campaign.subject+'" sent '+campaign.sendTime+' to '+recipients.size+' recipients');
+    const mcKey = 'sent|'+campaign.id;
+    const dt = new Date(campaign.sendTime);
+    const ts = !isNaN(dt) ? dt.toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'})+' '+dt.toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'}) : tsNow();
+    const noteText = 'Mailchimp: '+campaign.subject+(campaign.body?'\n'+campaign.body:'');
+    db.clients = db.clients.map(function(c){
+      if(!c.email || !recipients.has(c.email.trim().toLowerCase())) return c;
+      if((c.notesLog||[]).some(function(n){return n.mcKey===mcKey;})) return c;
+      newNotes++;
+      return Object.assign({}, c, {notesLog:(c.notesLog||[]).concat([{ts:ts, text:noteText, noteType:'Mailchimp Email Sent', source:'mailchimp', mcKey:mcKey}])});
+    });
+  }
+  return {newNotes:newNotes, errors:errors};
+}
+
+function advanceMailchimpWatermark(campaigns){
+  if(!campaigns.length) return;
+  var newest = campaigns.reduce(function(m,c){return new Date(c.sendTime)>new Date(m)?c.sendTime:m;}, campaigns[0].sendTime);
+  var cur = localStorage.getItem(MAILCHIMP_SYNCED_KEY);
+  if(!cur || new Date(newest) > new Date(cur)) localStorage.setItem(MAILCHIMP_SYNCED_KEY, newest);
+}
+
+// Manual button: catches up on every campaign sent since the last sync (or,
+// if there is nothing new, re-checks the latest one).
 async function syncMailchimpEmails(){
+  if(_mcSyncRunning){ toast('A Mailchimp sync is already running','err'); return; }
+  _mcSyncRunning = true;
   const btn=$('btn-sync-mailchimp');
   const orig=btn?btn.textContent:'';
   if(btn){btn.textContent='Syncing...';btn.disabled=true;}
@@ -6032,56 +6403,56 @@ async function syncMailchimpEmails(){
     const listId = await getMailchimpListId();
     debugLog('Mailchimp: using audience '+listId);
 
-    const campaign = await getLatestSentCampaign();
-    debugLog('Mailchimp: latest campaign "'+campaign.subject+'" sent '+campaign.sendTime+' ('+campaign.body.length+' body chars)');
-
-    const clients = db.clients.filter(function(c){return c.email && c.email.includes('@');});
-    if(!clients.length){ toast('Add clients with email addresses first','err'); if(btn){btn.textContent=orig;btn.disabled=false;} return; }
-
-    const mcKey = 'sent|'+campaign.id;
-    const dt = new Date(campaign.sendTime);
-    const ts = !isNaN(dt) ? dt.toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'})+' '+dt.toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'}) : tsNow();
-    const noteText = 'Mailchimp: '+campaign.subject+(campaign.body?'\n'+campaign.body:'');
-
-    var totalNew=0, notRecipient=0, errors=0;
-    for(const client of clients){
-      try{
-        const already = (client.notesLog||[]).some(function(n){return n.mcKey===mcKey;});
-        if(already) continue;
-
-        const hash = md5hex(client.email.trim().toLowerCase());
-        var feed;
-        try{
-          feed = await mailchimpProxyGet('/lists/'+listId+'/members/'+hash+'/activity-feed?count=50');
-        }catch(feedErr){
-          feed = await mailchimpProxyGet('/lists/'+listId+'/members/'+hash+'/activity?count=50');
-        }
-        const items = feed.activity||[];
-        const wasSent = items.some(function(it){
-          var action = it.activity_type || it.action;
-          return action==='sent' && it.campaign_id===campaign.id;
-        });
-        if(!wasSent){ notRecipient++; continue; }
-
-        const note = {ts:ts, text:noteText, noteType:'Mailchimp Email Sent', source:'mailchimp', mcKey:mcKey};
-        const notesLog = (client.notesLog||[]).concat([note]);
-        db.clients = db.clients.map(function(c){return c.id===client.id?Object.assign({},c,{notesLog:notesLog}):c;});
-        totalNew++;
-      }catch(e){
-        if(e && e.status===404){ notRecipient++; }
-        else { errors++; debugLog('Mailchimp: error for '+client.email+' — '+(e&&e.message||e)); }
-      }
+    if(!db.clients.some(function(c){return c.email && c.email.includes('@');})){
+      toast('Add clients with email addresses first','err');
+      return;
     }
+    var campaigns = await getSentCampaignsSince(localStorage.getItem(MAILCHIMP_SYNCED_KEY));
+    if(!campaigns.length) campaigns = [await getLatestSentCampaign()];
 
+    const res = await logMailchimpCampaignsToClients(campaigns);
+    if(!res.errors) advanceMailchimpWatermark(campaigns);
     saveDB(); render();
-    debugLog('=== Mailchimp Sync Complete: '+totalNew+' new notes, '+notRecipient+' not recipients, '+errors+' error(s) ===');
-    toast((totalNew?'Logged latest campaign for '+totalNew+' client'+(totalNew!==1?'s':''):'No new clients to log (already logged, or not a recipient)')+(errors?' — '+errors+' error(s), see Debug Log':''), errors?'err':'ok');
+    debugLog('=== Mailchimp Sync Complete: '+campaigns.length+' campaign(s), '+res.newNotes+' new notes, '+res.errors+' error(s) ===');
+    toast((res.newNotes?'Logged '+campaigns.length+' campaign'+(campaigns.length!==1?'s':'')+' — '+res.newNotes+' new note'+(res.newNotes!==1?'s':''):'No new clients to log (already logged, or not a recipient)')+(res.errors?' — '+res.errors+' error(s), see Debug Log':''), res.errors?'err':'ok');
   }catch(e){
     console.error('Mailchimp sync error:', e);
     debugLog('Mailchimp sync FATAL: '+(e&&e.message||e));
     toast('Mailchimp sync failed: '+(e&&e.message||e),'err');
+  }finally{
+    _mcSyncRunning = false;
+    if(btn){btn.textContent=orig;btn.disabled=false;}
   }
-  if(btn){btn.textContent=orig;btn.disabled=false;}
+}
+
+// Automatic version, run on page load and every 5 minutes: no button, no
+// modal. Silent unless it actually logged something. Does nothing until an
+// audience has been chosen once (the manual button does that), and never
+// re-looks at campaigns older than the watermark.
+async function autoSyncMailchimpCampaigns(){
+  if(_mcSyncRunning) return;
+  if(!localStorage.getItem(MAILCHIMP_LIST_KEY)){
+    debugLog('Mailchimp auto-sync: skipped — no audience chosen yet');
+    return;
+  }
+  if(!db || !db.clients || !db.clients.some(function(c){return c.email && c.email.includes('@');})) return;
+  _mcSyncRunning = true;
+  try{
+    var campaigns = await getSentCampaignsSince(localStorage.getItem(MAILCHIMP_SYNCED_KEY));
+    // Give a just-sent campaign time to finish sending so its recipient list is complete.
+    campaigns = campaigns.filter(function(c){return Date.now()-new Date(c.sendTime).getTime() > 15*60*1000;});
+    if(!campaigns.length) return;
+    debugLog('Mailchimp auto-sync: '+campaigns.length+' new campaign(s) to log');
+    const res = await logMailchimpCampaignsToClients(campaigns);
+    if(res.newNotes) { saveDB(); render(); }
+    if(!res.errors) advanceMailchimpWatermark(campaigns);
+    debugLog('Mailchimp auto-sync complete: '+res.newNotes+' new notes, '+res.errors+' error(s)');
+    if(res.newNotes) toast('Mailchimp: logged '+campaigns.length+' new campaign'+(campaigns.length!==1?'s':'')+' on '+res.newNotes+' client record'+(res.newNotes!==1?'s':''),'ok');
+  }catch(e){
+    debugLog('Mailchimp auto-sync failed: '+(e&&e.message||e));
+  }finally{
+    _mcSyncRunning = false;
+  }
 }
 
 // ── Clean Supplier File ───────────────────────────────────────────────────
@@ -6391,7 +6762,7 @@ function importJSON(){
         const d=JSON.parse(ev.target.result);
         if(Array.isArray(d.clients)&&Array.isArray(d.trips)){
           debugLog('Local restore: parsed backup file — '+d.clients.length+' clients, '+d.trips.length+' trips');
-          db=d;instrumentDbWipeTracing();if(applyComplianceFromBackup(d)) debugLog('Local restore: compliance tracker data restored');if(!Array.isArray(db.vendors))db.vendors=[];if(!Array.isArray(db.bizVendors))db.bizVendors=[];if(!Array.isArray(db.communities))db.communities=[];if(!Array.isArray(db.corporateClients))db.corporateClients=[];if(!Array.isArray(db.planner))db.planner=[];if(!Array.isArray(db.bookmarks))db.bookmarks=[];if(!Array.isArray(db.savedReports))db.savedReports=[];if(!Array.isArray(db.groups))db.groups=[];if(!Array.isArray(db.marketingPlan))db.marketingPlan=[];if(!Array.isArray(db.pendingImportMatches))db.pendingImportMatches=[];if(!Array.isArray(db.jetpackRemovalQueue))db.jetpackRemovalQueue=[];if(!Array.isArray(db.payments))db.payments=[];if(!Array.isArray(db.surveyResponses))db.surveyResponses=[];(db.clients||[]).forEach(function(c){ if(c.name && !c.name.includes(',')) c.name=toLastFirst(c.name); });_dbDecryptFailed=false;
+          db=d;instrumentDbWipeTracing();if(applyComplianceFromBackup(d)) debugLog('Local restore: compliance tracker data restored');if(!Array.isArray(db.vendors))db.vendors=[];if(!Array.isArray(db.bizVendors))db.bizVendors=[];if(!Array.isArray(db.communities))db.communities=[];if(!Array.isArray(db.corporateClients))db.corporateClients=[];if(!Array.isArray(db.planner))db.planner=[];if(!Array.isArray(db.bookmarks))db.bookmarks=[];if(!Array.isArray(db.savedReports))db.savedReports=[];if(!Array.isArray(db.groups))db.groups=[];if(!Array.isArray(db.marketingPlan))db.marketingPlan=[];if(!Array.isArray(db.pendingImportMatches))db.pendingImportMatches=[];if(!Array.isArray(db.discardedImportSigs))db.discardedImportSigs=[];if(!Array.isArray(db.jetpackRemovalQueue))db.jetpackRemovalQueue=[];if(!Array.isArray(db.payments))db.payments=[];if(!Array.isArray(db.surveyResponses))db.surveyResponses=[];if(!Array.isArray(db.auditionTrips))db.auditionTrips=[];(db.clients||[]).forEach(function(c){ if(c.name && !c.name.includes(',')) c.name=toLastFirst(c.name); });_dbDecryptFailed=false;
           // Awaited specifically because this is a restore: the natural next
           // move after seeing "Data imported" is to reload to confirm it
           // stuck, and saveDB()'s encrypted write is otherwise fire-and-
@@ -6416,6 +6787,53 @@ function importJSON(){
       }catch(ex){toast('Could not read file','err');}
     };r.readAsText(f);
   };i.click();
+}
+// ── Google Ads booked-trip conversions ─────────────────────────────────
+// The website's forms carry Google's ad click ID (gclid, from the _gcl_aw
+// cookie the Google tag sets when someone arrives from an ad). Keeping it on
+// the client lets a later booking be reported back to Google Ads as a
+// "Booked trip" conversion with its real revenue, so Google's bidding learns
+// which clicks turn into paying clients, not just form fills. Only the most
+// recent click is kept; gclidDate is when the lead came in.
+function recordClientGclid(client, gclid){
+  gclid = (gclid||'').trim();
+  if(!client || !gclid || !/^[A-Za-z0-9_\-]{10,}$/.test(gclid)) return;
+  if(client.gclid === gclid) return;
+  client.gclid = gclid;
+  client.gclidDate = today();
+}
+var GADS_BOOKED_CONVERSION_NAME = 'Booked trip';
+var GADS_CLICK_WINDOW_DAYS = 90;
+// Builds Google Ads' offline-conversion upload file: one row per client
+// whose ad-attributed lead later booked. A "booking" is a revenue-imported
+// trip (has invoiceNum) dated on/after the lead and within 90 days of it --
+// Google rejects conversions outside its 90-day click window. Value is the
+// revenue of every such trip; time is the first one's invoice date.
+function exportGoogleAdsConversions(){
+  var rows = [];
+  db.clients.forEach(function(c){
+    if(!c.gclid || !c.gclidDate) return;
+    var start = c.gclidDate;
+    var endD = new Date(start+'T12:00:00'); endD.setDate(endD.getDate()+GADS_CLICK_WINDOW_DAYS);
+    var end = endD.toISOString().slice(0,10);
+    var booked = db.trips.filter(function(t){
+      if(t.clientId!==c.id || !t.invoiceNum) return false;
+      var d = (t.invoiceDate || t.createdAt || '').slice(0,10);
+      return d && d>=start && d<=end;
+    });
+    if(!booked.length) return;
+    var first = booked.map(function(t){ return (t.invoiceDate||t.createdAt).slice(0,10); }).sort()[0];
+    var value = booked.reduce(function(a,t){ return a+(t.totalValue||0); },0);
+    rows.push([c.gclid, GADS_BOOKED_CONVERSION_NAME, first+' 12:00:00', value.toFixed(2), 'USD']);
+  });
+  if(!rows.length){ toast('No ad-attributed bookings to export yet','err'); return; }
+  var lines = ['Parameters:TimeZone=America/New_York',
+    'Google Click ID,Conversion Name,Conversion Time,Conversion Value,Conversion Currency'];
+  rows.forEach(function(r){ lines.push(r.join(',')); });
+  var b = new Blob([lines.join('\n')],{type:'text/csv'});
+  var a = document.createElement('a'); a.href = URL.createObjectURL(b);
+  a.download = 'google-ads-booked-trips-'+today()+'.csv'; a.click();
+  toast(rows.length+' booked trip'+(rows.length===1?'':'s')+' exported for Google Ads');
 }
 function exportCSV(type){
   let rows,filename,headers;
@@ -9793,26 +10211,21 @@ function startRevenueImport(rows, extractionSkipped, autoResolveUnmatched){
     const matched=matchClientByName(row.name);
     if(matched){ autoResolutions[row.name]=matched.id; }
     else if(autoResolveUnmatched){
-      // Running unattended (automatic revenue report email import) — no one
-      // is necessarily present to click through an Unmatched Client modal,
-      // and leaving one pending in window._importState (a plain in-memory
-      // slot, never persisted anywhere) is fragile: anything that reloads
-      // the page before it's resolved — closing the app, locking, even just
-      // a refresh — silently discards the ENTIRE pending batch with zero
-      // trace. That's the likely explanation for a real report (Adam Garth/
-      // BHPT $557.55 plus 3 other rows) all vanishing together despite
-      // extracting correctly. Auto-creating a client here (same shape the
-      // modal's own "+ Add as new client" button uses) avoids ever leaving
-      // state in that fragile condition during an unattended run.
-      const newCid=newId('C',db.clients);
-      const cleanName=cleanNewClientName(row.name);
-      db.clients.push({id:newCid,name:cleanName,email:'',phone:'',location:'',preferredAirline:'',preferredHotel:'',preferredCruiseLine:'',notesLog:[],joined:today(),totalTrips:0,totalRevenue:0});
-      autoResolutions[row.name]=newCid;
-      var isIncomplete = isTruncatedSeg(getFirstName(row.name))||isTruncatedSeg(getLastName(row.name));
-      if(isIncomplete) incompleteNameCount++;
-      var truncNote = isIncomplete ?
-        ' — source report Class/Name was truncated ("'+row.name+'"), please verify/complete this client\'s name' : '';
-      debugLog('Revenue report email: auto-created client "'+cleanName+'" ('+newCid+') — no match found and running unattended'+truncNote);
+      // Running unattended (automatic revenue report email import): nobody is
+      // necessarily present to answer an Unmatched Client modal, and leaving
+      // one open in window._importState (a plain in-memory slot) means a
+      // reload/lock silently discards the whole batch. This used to
+      // auto-create a client instead, which went wrong whenever the name
+      // could not be matched reliably — a Class/Name cut off to
+      // "..., Jennifer" matches nothing (not even the client the previous
+      // email in the same poll just created), so 4 copies of one report made
+      // 4 junk "Jennifer" clients x 2 trips each, and the per-client
+      // duplicate check never saw any of them as repeats. Now the name is
+      // simply left unresolved: finalizeImport() saves those rows to the
+      // persisted Pending Import Matches queue (survives reloads), where it
+      // is matched to the right client — or added as a new one — by a person,
+      // and importRevenueRowForClient()'s duplicate check then covers repeats.
+      debugLog('Revenue report email: no client match for "'+row.name+'" — queued in Pending Import Matches for you to match (no client auto-created)');
     }
     else { unmatchedNames.push(row.name); }
   });
@@ -10095,10 +10508,16 @@ function importRevenueRowForClient(row, cid, seenInBatch){
 
   return {outcome:'imported', amt:row.amt, supplierCreated:supplierCreated};
 }
+// Identity of an unmatched revenue row — what the Pending Import Matches queue
+// and the discarded-row memory (db.discardedImportSigs) both compare on.
+function pimSig(r,nm){ return [nm, r.invoiceNum||'', r.amt, r.supplierName||'', (r.date||'').slice(0,10), r.memo||''].join('|'); }
 function finalizeImport(){
   const state=window._importState;
   let imported=0,skipped=0,totalRev=0,relinked=0,suppliersCreated=0,pendingSaved=0;
   var seenInBatch={}; // track signature counts seen so far in THIS import batch
+  if(!Array.isArray(db.discardedImportSigs)) db.discardedImportSigs=[];
+  var discardedSigs=new Set(db.discardedImportSigs);
+  var recordedSeen={}; // per invoice#|amount: unmatched rows seen so far this batch
   state.rows.forEach(function(row){
     // Find client by name — check resolution from the match modal first,
     // then fall back to the same truncation-tolerant matcher
@@ -10121,6 +10540,41 @@ function finalizeImport(){
       // to ever come back and resolve it. Saving it to Pending Import
       // Matches instead means it can be picked up and matched to a client
       // whenever, from the Debug Panel's "Pending Import Matches" button.
+      // Skip a row identical to one already waiting in the queue — the same
+      // report emailed more than once (real incident: 4 copies) would
+      // otherwise queue every line 4 times for someone to resolve by hand.
+      // A row you already Discarded from the queue is skipped too — the queue
+      // alone can't remember that, so the same line kept coming back every
+      // time a report containing it was imported again.
+      var thisSig = pimSig(row, row.name);
+      if(discardedSigs.has(thisSig)){
+        debugLog('Revenue: no client match for '+row.name+' — identical row was discarded from Pending Import Matches earlier, not queued again');
+        skipped++;
+        return;
+      }
+      // A name cut off in the report ("..., Jennifer") never matches a client,
+      // so a line that was already imported earlier got re-queued every time
+      // its report was imported again. If a trip with this invoice number and
+      // amount already exists (the same duplicate test importRevenueRowForClient
+      // uses), it's already recorded — skip it. Counted per occurrence so a
+      // genuinely repeated line item still gets queued.
+      if(row.invoiceNum){
+        var recKey = row.invoiceNum+'|'+row.amt;
+        var recIdx = recordedSeen[recKey] || 0;
+        recordedSeen[recKey] = recIdx + 1;
+        var recordedCount = db.trips.filter(function(t){ return t.invoiceNum===row.invoiceNum && t.cashPaid===row.amt; }).length;
+        if(recIdx < recordedCount){
+          debugLog('Revenue: no client match for '+row.name+' — invoice '+row.invoiceNum+' for $'+row.amt+' is already recorded on an existing trip, not queued');
+          skipped++;
+          return;
+        }
+      }
+      var alreadyQueued = db.pendingImportMatches.some(function(pm){ return pm.row && pimSig(pm.row, pm.name)===thisSig; });
+      if(alreadyQueued){
+        debugLog('Revenue: no client match for '+row.name+' — identical row already in Pending Import Matches, not queued again');
+        skipped++;
+        return;
+      }
       debugLog('Revenue: no client match for '+row.name+' — saved to Pending Import Matches');
       db.pendingImportMatches.push({id:newId('PIM', db.pendingImportMatches), name:row.name, row:row, createdAt:tsNow()});
       pendingSaved++;
@@ -10207,8 +10661,17 @@ function openPendingImportMatchesModal(){
   });
   document.querySelectorAll('.pim-discard-btn').forEach(function(btn){
     btn.addEventListener('click', function(){
-      if(!confirm('Discard this pending match without importing it? This cannot be undone from here.')) return;
+      if(!confirm('Discard this pending match without importing it? If the same row shows up in a later import it will be skipped too. This cannot be undone from here.')) return;
       snapshot('Discard pending import match');
+      // Remember the row, not just drop it — otherwise the same line is queued
+      // again the next time a report containing it is imported (finalizeImport()).
+      var discardedPm = db.pendingImportMatches.find(function(x){return x.id===btn.dataset.id;});
+      if(discardedPm && discardedPm.row){
+        if(!Array.isArray(db.discardedImportSigs)) db.discardedImportSigs=[];
+        var dSig = pimSig(discardedPm.row, discardedPm.name);
+        if(db.discardedImportSigs.indexOf(dSig)===-1) db.discardedImportSigs.push(dSig);
+        if(db.discardedImportSigs.length>2000) db.discardedImportSigs=db.discardedImportSigs.slice(-2000);
+      }
       db.pendingImportMatches = db.pendingImportMatches.filter(function(x){return x.id!==btn.dataset.id;});
       saveDB();render();
       openPendingImportMatchesModal();
@@ -10301,6 +10764,7 @@ function openPendingTravelerMatchesModal(){
         airlineCreditCards:pm.airlineCreditCards||[], hotelCreditCards:pm.hotelCreditCards||[],
         notes:'', joined:today(), totalTrips:0, notesLog:[],
         isPayingClient:true, isSubscriber:true}, pm.fields||{}));
+      autoSyncNewImportedSubscriber(db.clients[db.clients.length-1]);
       resolvePendingTravelerMatch(btn.dataset.id, newCid, true);
     });
   });
@@ -10355,6 +10819,13 @@ function resolvePendingTravelerMatch(id, cid, skipSnapshot){
         trip.notes = trip.notes.split(pm.noteLine).join('Traveling with: '+client.name+' (client '+client.id+')');
       }
     }
+  }
+
+  // An audition-form student: link the resolved client as the Audition
+  // Trip's Student.
+  if(pm.auditionTripId){
+    var aTrip = (db.auditionTrips||[]).find(function(t){return t.id===pm.auditionTripId;});
+    if(aTrip){ aTrip.studentClientId = cid; aTrip.studentName = client.name; }
   }
 
   db.pendingTravelerMatches = (db.pendingTravelerMatches||[]).filter(function(x){return x.id!==id;});
@@ -10437,7 +10908,18 @@ function importCSV(){
 // (checkForNewTripFormEmails). getVal(name) abstracts the field lookup so
 // each caller can supply its own source — a CSV row lookup, or a parsed
 // notification-email key/value object — without duplicating this logic.
-function processTripFormRow(getVal, counters){
+// opts (optional, used by the audition-form importer — see
+// processAuditionFormRow): {namedTravelerCount, extraLines, taskTitle,
+// auditionClient, onResolved}. onResolved(res) replaces the trip/task creation
+// at the end. auditionClient ticks the "Audition Client" checkbox on the
+// primary contact and every named traveler.
+// namedTravelerCount overrides how many "Traveler N - Full Name" blocks are
+// read (the audition form's "Number of Travelers" is a head count that
+// includes unnamed guests, not a list of named travelers); extraLines are
+// appended to the trip/task description; taskTitle replaces the default
+// "New trip request: <destination>" planner task title.
+function processTripFormRow(getVal, counters, opts){
+  opts = opts || {};
   // Reads the per-brand "Airline - American" / "Airline Status - American"
   // style fields the intake form's balance grids submit, matching the
   // exact field names buildBalanceGrid() in intake-form.html generates.
@@ -10558,6 +11040,9 @@ function processTripFormRow(getVal, counters){
       birthdate:tBirthdate, countryOfCitizenship:tCountryOfCitizenship, countryOfBirth:tCountryOfBirth, passportExpiration:tPassportExpiration,
       discountOther:tDiscountOther, interestOther:tInterestOther,
       preferredAirline:tAirline, preferredHotel:tHotel, preferredCruiseLine:tCruise};
+    // Set on every traveler (matched, newly created, or queued for review) that
+    // came from an audition-form import — see processAuditionFormRow.
+    if(opts.auditionClient) tFields.isAuditionClient = true;
 
     // Match a companion traveler to an existing client the same priority
     // order the primary contact uses: email first (the trip form now
@@ -10635,6 +11120,7 @@ function processTripFormRow(getVal, counters){
           isPayingClient:true, isSubscriber:true}, tFields);
         db.clients.push(tClient);
         counters.added++;
+        autoSyncNewImportedSubscriber(tClient);
         return {clientId: tClient.id, line: 'Traveling with: '+tClient.name+' (client '+tClient.id+')'};
       }
     }
@@ -10782,6 +11268,7 @@ function processTripFormRow(getVal, counters){
     if(passportExpiration && passportExpiration!==client.passportExpiration){client.passportExpiration=passportExpiration;filled.push('passportExpiration');}
     if(referredBy && referredBy!==client.referredBy){client.referredBy=referredBy;filled.push('referredBy');}
     if(okToText && !client.okToText){client.okToText=true;filled.push('okToText');}
+    if(opts.auditionClient && !client.isAuditionClient){client.isAuditionClient=true;filled.push('isAuditionClient');}
     if(referredByDetail && referredByDetail!==client.referredByDetail){client.referredByDetail=referredByDetail;filled.push('referredByDetail');}
     if(preferredAirline && preferredAirline!==client.preferredAirline){client.preferredAirline=preferredAirline;filled.push('preferredAirline');}
     if(preferredHotel && preferredHotel!==client.preferredHotel){client.preferredHotel=preferredHotel;filled.push('preferredHotel');}
@@ -10842,10 +11329,13 @@ function processTripFormRow(getVal, counters){
       // list — same reasoning as the manual Add Client modal's own
       // Paying/Subscriber checkboxes, just defaulted on here since there's
       // no one present to check them.
-      isPayingClient:true, isSubscriber:true};
+      isPayingClient:true, isSubscriber:true, isAuditionClient:!!opts.auditionClient};
     db.clients.push(client);
     counters.added++;
+    autoSyncNewImportedSubscriber(client);
   }
+
+  recordClientGclid(client, getVal('Google Click ID'));
 
   var destination = getVal('Destination');
   var airline = resolveOther(getVal('Airline'), getVal('Airline Other'));
@@ -11033,6 +11523,7 @@ function processTripFormRow(getVal, counters){
   addLine('Bus Departure City', getVal('Bus Departure City'));
   addLine('Bus Arrival City', getVal('Bus Arrival City'));
   addLine('Bus Class of Service', getVal('Bus Class of Service'));
+  (opts.extraLines||[]).forEach(function(l){ if(l) tripLines.push(l); });
 
   // Companion travelers (Traveler 2+) get their own client record too —
   // matched/enriched by name the same way the primary contact is, with
@@ -11062,7 +11553,7 @@ function processTripFormRow(getVal, counters){
   // flagging each other as an ambiguous same-last-name candidate — see
   // processTravelerBlock's own comment for the incident this fixed.
   var submissionClientIds = [client.id];
-  var travelerCount = parseInt(getVal('Number of Travelers'),10)||1;
+  var travelerCount = opts.namedTravelerCount || parseInt(getVal('Number of Travelers'),10)||1;
   for(var tn=2; tn<=travelerCount; tn++){
     var result = processTravelerBlock(tn, pendingMatches, submissionClientIds);
     if(!result) continue;
@@ -11103,6 +11594,14 @@ function processTripFormRow(getVal, counters){
   [airlineVendor, cruiseVendor, carRentalVendor].concat(hotelVendors, themeParkVendors, tourVendorMatches).forEach(linkClientToVendor);
   var primarySupplier = airlineVendor || cruiseVendor || hotelVendors[0] || carRentalVendor || themeParkVendors[0] || tourVendorMatches[0] || null;
 
+  // The audition importer wants an Audition Trip instead of a regular Trip
+  // (see processAuditionFormRow): everything above — client matching/
+  // enrichment, companion-traveler matching and the pending-review queue —
+  // is shared, only the record created at the end differs.
+  if(opts.onResolved){
+    opts.onResolved({client:client, linkedClientIds:linkedClientIds, pendingMatches:pendingMatches});
+    return;
+  }
   var newTripId = null;
   if(destination || tripLines.length){
     newTripId = newId('T', db.trips);
@@ -11111,6 +11610,7 @@ function processTripFormRow(getVal, counters){
       origin:getVal('Origin'), destination:destination,
       departDate:tripDepartDate, returnDate:tripReturnDate,
       status:'Planning', type:getVal('Trip Type')||'Leisure',
+      referredBy:referredBy, referredByDetail:referredByDetail,
       airline:airline, flightClass:getVal('Class of Service'), hotel:hotelBrand,
       hotelNights:parseInt(getVal('Hotel 1 - Nights'),10)||0,
       hotelCertificates:hotelCertificates,
@@ -11144,7 +11644,7 @@ function processTripFormRow(getVal, counters){
   if(tripLines.length){
     db.planner.push({
       id:newId('PL',db.planner),
-      title:'New trip request'+(destination?': '+destination:''),
+      title: opts.taskTitle || ('New trip request'+(destination?': '+destination:'')),
       dueDate:today(), done:false, clientId:client.id, tripId:newTripId,
       completionNoteType:'General',
       desc: tripLines.join('\n'),
@@ -11210,7 +11710,10 @@ function buildTripFormFieldLabels(){
     // additional-travelers-form.html's own fields (see processTripFormRow()'s
     // "Additional Travelers Submission" branch) — no Full Name/Email of its
     // own, just these three plus its own "Traveler N - ..." blocks below.
-    'Additional Travelers Submission','Primary Contact Name','Primary Contact Email'];
+    'Additional Travelers Submission','Primary Contact Name','Primary Contact Email',
+    // Google Ads click ID, passed in by the WordPress page from the _gcl_aw
+    // cookie (see intake-form.html) -- see recordClientGclid().
+    'Google Click ID'];
   function addBalanceLabels(prefix, list, includeStatus){
     list.forEach(function(brand){
       labels.push(prefix+' - '+brand);
@@ -11358,6 +11861,184 @@ function parseTripFormEmailText(flatText){
     }
   }
   return row;
+}
+// ── College audition travel requests ────────────────────────────────────
+// audition-intake-form.html posts to its own Formspark form ("Audition
+// travel"), so its notification email arrives as "New submission: Audition
+// travel" in the same "Label: Value" layout as the Book a Trip emails. It's
+// polled by checkForNewTripFormEmails() right alongside them (same
+// watermark, processed-id list, oldest-first ordering, 14-day rewind and
+// manual re-import), then parsed here and fed through processTripFormRow()
+// so client matching/enrichment, companion-traveler matching and the
+// trip + follow-up task creation behave exactly like a Book a Trip import.
+//   Parent/Guardian -> the primary contact/client (the form's Email and
+//     Phone are theirs), Student -> "Traveler 2" (matched/created the same
+//     way a Book a Trip companion is), each School -> a line in the trip
+//     notes, earliest audition date -> the trip's depart date.
+var AUDITION_FORM_EMAIL_SUBJECT_RE = /^New submission\b.*\bAudition travel$/i;
+function isTripFormEmailSubject(subject){
+  var s = (subject||'').trim();
+  return TRIPFORM_EMAIL_SUBJECT_RE.test(s) || AUDITION_FORM_EMAIL_SUBJECT_RE.test(s);
+}
+function buildAuditionFormFieldLabels(){
+  var labels = ['Form','Student Name','Parent/Guardian Name','Email','Phone','Home Airport or City','Number of Travelers',
+    'Audition Prep Company','Package','Points and Miles Add-on','Number of Schools'];
+  // The form lets a family add as many schools as they like; 30 is far
+  // beyond a realistic list.
+  for(var si=1; si<=30; si++){
+    labels.push('School '+si, 'School '+si+' - Audition Date', 'School '+si+' - Audition Time', 'School '+si+' - Audition Location');
+  }
+  return labels;
+}
+var _auditionFormLabelRegex = null;
+function auditionFormLabelRegex(){
+  if(_auditionFormLabelRegex) return _auditionFormLabelRegex;
+  // Longest-first so "School 1 - Audition Date" can't be shadowed by "School 1".
+  var labels = buildAuditionFormFieldLabels().slice().sort(function(a,b){return b.length-a.length;});
+  var pattern = labels.map(function(l){return l.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');}).join('|');
+  _auditionFormLabelRegex = new RegExp('(?:'+pattern+')(?![A-Za-z])', 'g');
+  return _auditionFormLabelRegex;
+}
+function isAuditionFormEmailText(flatText){
+  return /Form\s*:\s*Audition Travel Intake/i.test(flatText);
+}
+function parseAuditionFormEmailText(flatText){
+  // The notification opens with a hidden preview line that repeats some of
+  // the answers, then a "Form: Audition travel" header; the real field table
+  // starts at the form's own hidden "Form: Audition Travel Intake" field.
+  var startIdx = flatText.search(/Form\s*:\s*Audition Travel Intake/i);
+  if(startIdx !== -1) flatText = flatText.slice(startIdx);
+  var footerIdx = flatText.search(/Botpoison can protect|You receive this because/i);
+  if(footerIdx !== -1) flatText = flatText.slice(0, footerIdx);
+  var regex = auditionFormLabelRegex();
+  regex.lastIndex = 0;
+  var matches = [];
+  var m;
+  while((m = regex.exec(flatText))){
+    matches.push({label:m[0], start:m.index, end:m.index+m[0].length});
+  }
+  var row = {};
+  for(var i=0; i<matches.length; i++){
+    if(matches[i].label in row) continue;
+    var end = (i+1<matches.length) ? matches[i+1].start : flatText.length;
+    row[matches[i].label] = flatText.slice(matches[i].end, end).replace(/^\s*:\s*/, '').trim();
+  }
+  return row;
+}
+// "Thu, Feb 4, 2027" (how the form formats audition dates) -> "2027-02-04".
+function auditionDateToIso(s){
+  var m = (s||'').match(/([A-Za-z]{3})[a-z]*\.?\s+(\d{1,2}),?\s+(\d{4})/);
+  if(!m) return '';
+  var mi = ['jan','feb','mar','apr','may','jun','jul','aug','sep','oct','nov','dec'].indexOf(m[1].toLowerCase());
+  if(mi<0) return '';
+  return m[3]+'-'+String(mi+1).padStart(2,'0')+'-'+String(parseInt(m[2],10)).padStart(2,'0');
+}
+function processAuditionFormRow(row, counters){
+  var student = (row['Student Name']||'').trim();
+  var parent = (row['Parent/Guardian Name']||'').trim();
+  var contactName = parent || student;
+  if(!contactName){
+    debugLog('Audition form email check: skipped a submission — could not parse a Student or Parent/Guardian Name from it (email='+(row['Email']||'none')+', phone='+(row['Phone']||'none')+'). Not retried automatically — check the email body in Outlook.');
+    counters.skipped++; return;
+  }
+  var schools = [];
+  for(var si=1; si<=30; si++){
+    var sName = row['School '+si];
+    var sDate = row['School '+si+' - Audition Date']||'';
+    var sTime = row['School '+si+' - Audition Time']||'';
+    var sLoc = row['School '+si+' - Audition Location']||'';
+    if(!(sName||sDate||sTime||sLoc)) continue;
+    schools.push({name:sName||'(school not named)', date:sDate, time:sTime, location:sLoc, iso:auditionDateToIso(sDate)});
+  }
+  var declared = parseInt(row['Number of Schools'],10)||0;
+  if(declared && declared!==schools.length){
+    debugLog('Audition form email check: "'+contactName+'" says '+declared+' school(s) but '+schools.length+' were parsed from the email — check the email in Outlook.');
+  }
+  var schoolNames = schools.map(function(s){return s.name;});
+  var destination = schools.length
+    ? 'College auditions: '+(schoolNames.length>3 ? schoolNames.slice(0,3).join(', ')+' and '+(schoolNames.length-3)+' more' : schoolNames.join(', '))
+    : 'College auditions';
+  // One row per school, in the shape the Audition Trips form edits:
+  // School / Audition Date (ISO) / Audition Time (24h) / City / State, plus
+  // the form's own location text kept as "Event / Location".
+  var auditions = schools.map(function(s){
+    var event = (s.location||'').split(' · ')[0].trim();
+    var place = auditionPlaceFromEvent(event, s.name);
+    return {school:s.name, date:s.iso, time:auditionTimeTo24(s.time), city:place.city, state:place.state, event:event};
+  });
+  var fields = {
+    'Full Name': contactName,
+    'Email': row['Email']||'',
+    'Phone': row['Phone']||'',
+    // The student is the one traveling, so they are the one named traveler
+    // ("Traveler 2", matched/created exactly like a Book a Trip companion).
+    'Traveler 2 - Full Name': (student && student.toLowerCase()!==contactName.toLowerCase()) ? student : ''
+  };
+  var hasStudent = !!fields['Traveler 2 - Full Name'];
+  processTripFormRow(function(name){ return fields[name]||''; }, counters, {
+    namedTravelerCount: hasStudent ? 2 : 1,
+    auditionClient: true,
+    // Instead of a regular Trip, create an Audition Trip record. Client
+    // matching/enrichment, the companion (student) match and the queue of
+    // possible-duplicate travelers all ran inside processTripFormRow first.
+    onResolved: function(res){
+      if(!db.auditionTrips) db.auditionTrips = [];
+      var linkedStudentId = res.linkedClientIds[0] || '';
+      var at = {
+        id: newId('AT', db.auditionTrips),
+        clientId: res.client.id, clientName: res.client.name,
+        studentClientId: linkedStudentId, studentName: student,
+        type: 'Audition', status: 'Planning',
+        package: row['Package']||'', prepCompany: row['Audition Prep Company']||'',
+        travelers: row['Number of Travelers']||'', homeAirport: row['Home Airport or City']||'',
+        pointsAddon: !!(row['Points and Miles Add-on']||'').trim(),
+        supplierId: '', supplierName: '', bookingRef: '', invoiceDate: '', revenue: 0,
+        notes: '', auditions: auditions, booked: {},
+        createdAt: today()
+      };
+      db.auditionTrips.push(at);
+      counters.auditionTripsCreated = (counters.auditionTripsCreated||0) + 1;
+      if(res.pendingMatches.length){
+        if(!db.pendingTravelerMatches) db.pendingTravelerMatches = [];
+        res.pendingMatches.forEach(function(pm){
+          pm.tripId = '';
+          pm.auditionTripId = at.id;
+          pm.tripDestination = destination;
+          db.pendingTravelerMatches.push(pm);
+        });
+      }
+      var lines = [];
+      if(student) lines.push('Student: '+student);
+      if(parent) lines.push('Parent/Guardian: '+parent);
+      if(at.travelers) lines.push('Number of Travelers (student plus guests): '+at.travelers);
+      if(at.homeAirport) lines.push('Home Airport or City: '+at.homeAirport);
+      if(at.prepCompany) lines.push('Audition Prep Company: '+at.prepCompany);
+      if(at.package) lines.push('Package: '+at.package);
+      if(at.pointsAddon) lines.push('Points and Miles Add-on: Yes');
+      auditions.forEach(function(a, i){
+        lines.push('Audition '+(i+1)+': '+[a.school, a.date, a.time, [a.city, a.state].filter(Boolean).join(', '), a.event].filter(Boolean).join(' | '));
+      });
+      db.planner.push({
+        id:newId('PL',db.planner),
+        title:'New audition travel request: '+(student||contactName),
+        dueDate:today(), done:false, clientId:res.client.id, tripId:'', auditionTripId:at.id,
+        completionNoteType:'General',
+        desc: lines.join('\n'),
+        createdAt: today()
+      });
+      counters.tasksCreated++;
+    }
+  });
+}
+// Routes one Book a Trip / audition-travel notification (already flattened
+// to plain text) to the right parser + importer.
+function importTripFormEmailText(flatText, counters){
+  if(isAuditionFormEmailText(flatText)){
+    processAuditionFormRow(parseAuditionFormEmailText(flatText), counters);
+  } else {
+    var row = parseTripFormEmailText(flatText);
+    processTripFormRow(function(name){ return row[name]||''; }, counters);
+  }
 }
 // ── Post-Trip Survey responses ──────────────────────────────────────────
 // post-trip-survey.html posts to the exact SAME submit-form.com endpoint
@@ -11602,12 +12283,12 @@ async function checkForNewTripFormEmails(silent){
     }
     debugLog('Trip form email check: fetched '+fetched.length+' message(s) since '+lastCheck);
     fetched.forEach(function(m){
-      if(TRIPFORM_EMAIL_SUBJECT_RE.test((m.subject||'').trim())){
+      if(isTripFormEmailSubject(m.subject)){
         debugLog('Trip form email check: found subject match — id='+m.id+' subject="'+m.subject+'" alreadyProcessed='+(processedIds.indexOf(m.id)!==-1)+' receivedDateTime='+m.receivedDateTime);
       }
     });
     var messages = fetched.filter(function(m){
-      return TRIPFORM_EMAIL_SUBJECT_RE.test((m.subject||'').trim()) && processedIds.indexOf(m.id)===-1;
+      return isTripFormEmailSubject(m.subject) && processedIds.indexOf(m.id)===-1;
     });
     // The Graph query above fetches newest-first (best for the near-miss
     // logging just above, and for capping at $top=50 without missing the
@@ -11639,18 +12320,17 @@ async function checkForNewTripFormEmails(silent){
       if(POST_TRIP_SURVEY_MARKER_RE.test(flatText)){
         processPostTripSurveyRow(parsePostTripSurveyEmailText(flatText), counters, msg.id);
       } else {
-        var row = parseTripFormEmailText(flatText);
-        processTripFormRow(function(name){ return row[name]||''; }, counters);
+        importTripFormEmailText(flatText, counters);
       }
       processedIds.push(msg.id);
     });
     if(processedIds.length > 500) processedIds = processedIds.slice(processedIds.length-500);
     localStorage.setItem('mm_tripform_processed_ids', JSON.stringify(processedIds));
 
-    if(counters.tripsCreated || counters.added || counters.enriched || counters.pendingReview || counters.travelersAdded || counters.surveysImported){
+    if(counters.tripsCreated || counters.auditionTripsCreated || counters.added || counters.enriched || counters.pendingReview || counters.travelersAdded || counters.surveysImported){
       snapshot('Auto-import trip form emails');
       saveDB(); render();
-      toast('Auto-imported '+counters.tripsCreated+' trip'+(counters.tripsCreated!==1?'s':'')+' from email ('+counters.added+' new client'+(counters.added!==1?'s':'')+')'+(counters.pendingReview?' — '+counters.pendingReview+' traveler'+(counters.pendingReview!==1?'s':'')+' need review, see Pending Traveler Matches':'')+(counters.travelersAdded?' — added '+counters.travelersAdded+' additional traveler'+(counters.travelersAdded!==1?'s':'')+' to an existing trip':'')+(counters.surveysImported?' — '+counters.surveysImported+' post-trip survey response'+(counters.surveysImported!==1?'s':''):''),'ok');
+      toast('Auto-imported '+counters.tripsCreated+' trip'+(counters.tripsCreated!==1?'s':'')+' from email ('+counters.added+' new client'+(counters.added!==1?'s':'')+')'+(counters.pendingReview?' — '+counters.pendingReview+' traveler'+(counters.pendingReview!==1?'s':'')+' need review, see Pending Traveler Matches':'')+(counters.travelersAdded?' — added '+counters.travelersAdded+' additional traveler'+(counters.travelersAdded!==1?'s':'')+' to an existing trip':'')+(counters.auditionTripsCreated?' — '+counters.auditionTripsCreated+' audition trip'+(counters.auditionTripsCreated!==1?'s':''):'')+(counters.surveysImported?' — '+counters.surveysImported+' post-trip survey response'+(counters.surveysImported!==1?'s':''):''),'ok');
     }
   }catch(e){
     debugLog('Trip form email check failed: '+e.message);
@@ -11681,12 +12361,13 @@ async function openReimportTripFormEmailsModal(){
   try{ fetched = await fetchAllGraphMessagePages(token, url, 'Re-import trip form emails'); }
   catch(e){ toast('Could not fetch emails: '+e.message,'err'); return; }
   var processedIds = JSON.parse(localStorage.getItem('mm_tripform_processed_ids')||'[]');
-  var items = fetched.filter(function(m){ return TRIPFORM_EMAIL_SUBJECT_RE.test((m.subject||'').trim()); }).map(function(m){
+  var items = fetched.filter(function(m){ return isTripFormEmailSubject(m.subject); }).map(function(m){
     var flat = stripHtml(m.body && m.body.content || '');
-    var row = parseTripFormEmailText(flat);
+    var isAud = isAuditionFormEmailText(flat);
+    var row = isAud ? parseAuditionFormEmailText(flat) : parseTripFormEmailText(flat);
     return {
       msg: m,
-      name: row['Full Name'] || row['Primary Contact Name'] || '(no name)',
+      name: isAud ? ((row['Student Name'] ? row['Student Name']+' (audition travel)' : '') || row['Parent/Guardian Name'] || '(no name)') : (row['Full Name'] || row['Primary Contact Name'] || '(no name)'),
       travelers: row['Number of Travelers'] || '',
       colon: /Full Name\s*:/.test(flat),
       done: processedIds.indexOf(m.id)!==-1
@@ -11729,8 +12410,7 @@ async function openReimportTripFormEmailsModal(){
     var counters = {added:0, enriched:0, tasksCreated:0, tripsCreated:0, skipped:0};
     var ids = JSON.parse(localStorage.getItem('mm_tripform_processed_ids')||'[]');
     picked.forEach(function(it){
-      var row = parseTripFormEmailText(stripHtml(it.msg.body && it.msg.body.content || ''));
-      try{ processTripFormRow(function(name){ return row[name]||''; }, counters); }
+      try{ importTripFormEmailText(stripHtml(it.msg.body && it.msg.body.content || ''), counters); }
       catch(e){ debugLog('Re-import trip form email failed for "'+it.name+'": '+e.message); counters.skipped++; return; }
       if(ids.indexOf(it.msg.id)===-1) ids.push(it.msg.id);
     });
@@ -11762,7 +12442,7 @@ var CONTACT_FORM_EMAIL_SUBJECT_RE = /^New submission\b.*\bContact\b/i;
 function parseContactFormEmailText(flatText){
   var footerIdx = flatText.search(/\bSubmitted \d/i);
   if(footerIdx !== -1) flatText = flatText.slice(0, footerIdx);
-  var labels = ['first_name','last_name','email','phone','message'];
+  var labels = ['first_name','last_name','email','phone','gclid','message'];
   var regex = new RegExp('\\b(?:'+labels.join('|')+')\\b', 'gi');
   var matches = [];
   var m;
@@ -11846,6 +12526,7 @@ function processContactFormRow(row, counters, msgId){
   }
 
   var leadNoteText = 'Contact form inquiry'+(message?': '+message:'');
+  var contactGclid = (row.gclid||'').trim();
   var ts = new Date().toLocaleString();
 
   if(client){
@@ -11864,7 +12545,9 @@ function processContactFormRow(row, counters, msgId){
       isPayingClient:true, isSubscriber:true};
     db.clients.push(client);
     counters.added++;
+    autoSyncNewImportedSubscriber(client);
   }
+  recordClientGclid(client, contactGclid);
 
   db.planner.push({
     id:newId('PL',db.planner),
@@ -12314,7 +12997,18 @@ async function checkForNewRevenueReportEmails(silent){
         break;
       }
       var msg = messages[mi];
+      // Re-read the shared list and persist this id immediately, before the
+      // slow attachment fetch/PDF parse below. It used to be written only
+      // after the whole batch finished, so a second poll (another open tab,
+      // or the next 5-minute tick starting while this one was still parsing)
+      // read the stale list and imported the same emails again.
+      try{
+        var latestIds = JSON.parse(localStorage.getItem('mm_revenuereport_processed_ids')||'[]');
+        if(latestIds.indexOf(msg.id)!==-1){ debugLog('Revenue report email: message already handled by another check — skipping'); continue; }
+        processedIds = latestIds;
+      }catch(e){}
       processedIds.push(msg.id);
+      try{ localStorage.setItem('mm_revenuereport_processed_ids', JSON.stringify(processedIds)); }catch(e){}
       try{
         var attUrl = 'https://graph.microsoft.com/v1.0/me/messages/'+msg.id+'/attachments';
         var ar = await fetch(attUrl, {headers:{Authorization:'Bearer '+token}});
@@ -12365,8 +13059,63 @@ async function checkForNewRevenueReportEmails(silent){
   }
 }
 
-setInterval(function(){ checkForNewTripFormEmails(true); checkForNewContactFormEmails(true); checkForNewRevenueReportEmails(true); checkForUpcomingBirthdays(); checkForUpcomingTripDepartures(); checkForTripReturns(); autoUpdateTripStatusesByDate(); }, 5*60*1000);
-setTimeout(function(){ checkForNewTripFormEmails(true); checkForNewContactFormEmails(true); checkForNewRevenueReportEmails(true); checkForUpcomingBirthdays(); checkForUpcomingTripDepartures(); checkForTripReturns(); autoUpdateTripStatusesByDate(); }, 5000);
+setInterval(function(){ checkForNewTripFormEmails(true); checkForNewContactFormEmails(true); checkForNewRevenueReportEmails(true); autoSyncMailchimpCampaigns(); checkForUpcomingBirthdays(); checkForUpcomingTripDepartures(); checkForTripReturns(); autoUpdateTripStatusesByDate(); checkPendingMatchTasks(); },5*60*1000);
+setTimeout(function(){ checkForNewTripFormEmails(true); checkForNewContactFormEmails(true); checkForNewRevenueReportEmails(true); autoSyncMailchimpCampaigns(); checkForUpcomingBirthdays(); checkForUpcomingTripDepartures(); checkForTripReturns(); autoUpdateTripStatusesByDate(); checkPendingMatchTasks(); },5000);
+
+// Pending Import Matches / Pending Traveler Matches only show as a count on
+// the sidebar's Import menu, so nothing nudges you to clear them. This keeps
+// one open Planner task per queue while it holds matches (due today, so it
+// lands in Today & Overdue): created when new matches appear, with its title
+// and list refreshed while it stays open, and marked done once its queue is
+// empty. `autoKey` + `autoIds` on the task record which queue entries already
+// got a task (newId() ids carry a random suffix, so they aren't reused) —
+// finishing a task without clearing the queue therefore doesn't recreate it
+// every 5 minutes; only matches added afterwards do.
+function checkPendingMatchTasks(){
+  var kinds = [
+    {key:'pending-import-matches', queue:db.pendingImportMatches||[], noun:'import', menu:'Import → Pending Import Matches',
+      line:function(pm){ return pm.name||'(unnamed)'; }},
+    {key:'pending-traveler-matches', queue:db.pendingTravelerMatches||[], noun:'traveler', menu:'Import → Pending Traveler Matches',
+      line:function(pm){ return (pm.name||'(unnamed)')+(pm.tripDestination?' (trip: '+pm.tripDestination+')':''); }}
+  ];
+  var created = 0, updated = 0, completed = 0;
+  kinds.forEach(function(k){
+    var open = db.planner.find(function(t){ return t.autoKey===k.key && !t.done; });
+    if(!k.queue.length){
+      if(open){ open.done = true; completed++; }
+      return;
+    }
+    var tasked = new Set();
+    db.planner.forEach(function(t){ if(t.autoKey===k.key) (t.autoIds||[]).forEach(function(id){ tasked.add(id); }); });
+    var freshIds = k.queue.filter(function(pm){ return !tasked.has(pm.id); }).map(function(pm){ return pm.id; });
+    if(!freshIds.length) return;
+    var title = 'Resolve pending '+k.noun+' matches ('+k.queue.length+')';
+    var lines = k.queue.slice(0,15).map(function(pm){ return '• '+k.line(pm); });
+    if(k.queue.length>15) lines.push('…and '+(k.queue.length-15)+' more');
+    var desc = 'In the sidebar, open '+k.menu+' and match each one to a client, add it as a new client, or discard it.\n\n'+lines.join('\n');
+    if(open){
+      open.title = title;
+      open.desc = desc;
+      open.autoIds = (open.autoIds||[]).concat(freshIds);
+      updated++;
+    } else {
+      db.planner.push({
+        id:newId('PL',db.planner),
+        title:title,
+        dueDate:today(), done:false, clientId:'', vendorId:'', tripId:'',
+        completionNoteType:'General',
+        desc:desc,
+        createdAt:today(),
+        autoKey:k.key, autoIds:freshIds
+      });
+      created++;
+    }
+  });
+  if(created || updated || completed){
+    saveDB(); render();
+    debugLog('Pending matches check: '+created+' task(s) created, '+updated+' updated, '+completed+' completed');
+  }
+}
 
 // Auto-transitions a trip's stored status based on its dates: while today
 // falls within [departDate, returnDate] (or on departDate itself, for a
@@ -12887,9 +13636,9 @@ async function importTripFormPDF(){
 // ── Navigation ────────────────────────────────────────────────────────────
 function go(v,cid){
   view=v;
-  selCid=(v==='trips'&&cid)?cid:null;
+  selCid=((v==='trips'||v==='audition-trips')&&cid)?cid:null;
   fSearch='';fStatus=STATUSES.filter(function(s){return s!=='Cancelled';});fHideSubOnly=true;
-  ['dashboard','clients','corporate','trips','groups','reports','calendar','email','vendors','bizvendors','communities','planner','bookmarks','ccconsulting','referrals','payments','marketing','analytics'].forEach(function(x){var el=$('nb-'+x);if(el)el.classList.toggle('active',x===v);});
+  ['dashboard','clients','corporate','trips','audition-trips','groups','reports','calendar','email','vendors','bizvendors','communities','planner','bookmarks','ccconsulting','referrals','payments','marketing','analytics'].forEach(function(x){var el=$('nb-'+x);if(el)el.classList.toggle('active',x===v);});
   render();
 }
 
@@ -12897,6 +13646,7 @@ function go(v,cid){
 function render(){
   $('nc-clients').textContent=db.clients.length;
   $('nc-trips').textContent=db.trips.length;
+  var ncat=$('nc-audition-trips'); if(ncat) ncat.textContent=(db.auditionTrips||[]).length;
   var ncv=$('nc-vendors'); if(ncv) ncv.textContent=db.vendors.length;
   var ncbv=$('nc-bizvendors'); if(ncbv) ncbv.textContent=db.bizVendors.length;
   var nccm=$('nc-communities'); if(nccm) nccm.textContent=db.communities.length;
@@ -12909,6 +13659,7 @@ function render(){
   if(view==='dashboard') renderDash();
   else if(view==='clients') renderClients();
   else if(view==='trips') renderTrips();
+  else if(view==='audition-trips') renderAuditionTrips();
   else if(view==='groups') renderGroups();
   else if(view==='reports') renderReports();
   else if(view==='calendar') renderCalendar();
@@ -19729,9 +20480,18 @@ function renderTrips(){
   // same representative.
   var tripGroupOf = tripLinkGroups();
   var repCategoryCache = {};
+  // Only members that actually pass the filters above count here — the
+  // summary line (tripTableBodyHtml's membersInList) is built from just those,
+  // so using the full linked group made a hidden member (e.g. an old
+  // income-only/phantom leg, or one excluded by the status filter) decide
+  // the sort tier while a different member decided the color/label, leaving
+  // a yellow "Upcoming" line sorted down among the completed trips.
+  var visibleTripIds = {};
+  list.forEach(function(t){ visibleTripIds[t.id] = true; });
   function repCategory(t){
     if(repCategoryCache[t.id]!==undefined) return repCategoryCache[t.id];
-    var group = tripGroupOf[t.id] || [t];
+    var group = (tripGroupOf[t.id] || [t]).filter(function(m){ return visibleTripIds[m.id]; });
+    if(!group.length) group = [t];
     var earliest = group.slice().sort(function(a,b){ return depSortKey(a).localeCompare(depSortKey(b)); })[0];
     var cat = tripLifecycleCategory(earliest);
     group.forEach(function(m){ repCategoryCache[m.id] = cat; });
@@ -20289,12 +21049,52 @@ function readBalanceGrid(idPrefix,list,statusList){
   return out;
 }
 
-const REF_DETAIL_TYPES=['Event','Person','Other'];
+// "How did you hear about us?" answers — the Book a Trip form's own list
+// (intake-form.html's referredByFieldGroupHtml()) plus the Client, Trip and
+// Audition Trip forms all draw from this one list. Mirror new choices there.
+const REFERRED_BY_OPTIONS=['Subscriber','Advertisement','Event','Person','Outbound Solicit','ChatGPT','Claude','CoPilot','Gemini','Facebook','Instagram','X','TikTok','College Audition Program','Other'];
+const REF_DETAIL_TYPES=['Event','Person','Other','College Audition Program'];
 function refDetailLabel(referredBy){
   if(referredBy==='Person') return 'Person Name';
   if(referredBy==='Event') return 'Event Name';
   if(referredBy==='Other') return 'Other Detail';
+  if(referredBy==='College Audition Program') return 'Which College Audition Program';
   return '';
+}
+// Referred By select + its "which one" detail box, with ids prefix+'ref',
+// prefix+'ref-detail-wrap', prefix+'ref-detail-label', prefix+'refdetail'
+// (prefix 'f' = Client form, 't' = Trip form, 'a' = Audition Trip form).
+function referredByFieldsHtml(prefix, d){
+  d = d || {};
+  return fld('Referred By','<select id="'+prefix+'ref"><option value="">-- Select --</option>'+
+      REFERRED_BY_OPTIONS.map(function(o){ return '<option value="'+o+'"'+(d.referredBy===o?' selected':'')+'>'+o+'</option>'; }).join('')+
+    '</select>')+
+    '<div class="field" id="'+prefix+'ref-detail-wrap" style="display:'+(REF_DETAIL_TYPES.indexOf(d.referredBy)!==-1?'flex':'none')+'">'+
+      '<label id="'+prefix+'ref-detail-label">'+refDetailLabel(d.referredBy)+'</label>'+
+      '<input id="'+prefix+'refdetail" type="text" value="'+(d.referredByDetail||'').toString().replace(/"/g,'&quot;')+'" placeholder="Enter name">'+
+    '</div>';
+}
+function bindReferredByToggle(prefix){
+  var selEl = document.getElementById(prefix+'ref');
+  if(!selEl) return;
+  selEl.addEventListener('change',function(){
+    var wrap=document.getElementById(prefix+'ref-detail-wrap');
+    var label=document.getElementById(prefix+'ref-detail-label');
+    var input=document.getElementById(prefix+'refdetail');
+    if(REF_DETAIL_TYPES.indexOf(this.value)!==-1){
+      wrap.style.display='flex';
+      label.textContent=refDetailLabel(this.value);
+      input.focus();
+    }else{
+      wrap.style.display='none';
+      input.value='';
+    }
+  });
+}
+// {referredBy, referredByDetail} from the form fields above.
+function readReferredBy(prefix){
+  var v = gv(prefix+'ref');
+  return {referredBy:v, referredByDetail:REF_DETAIL_TYPES.indexOf(v)!==-1?gv(prefix+'refdetail'):''};
 }
 
 // Discounts checklist — used on both the Client form and Trip form (each
@@ -20440,22 +21240,7 @@ function openClientForm(id){
       fld('Birthdate',inp('fbd','date',d.birthdate))+
       fld('Country of Citizenship',inp('fcoc','text',d.countryOfCitizenship))+fld('Country of Birth',inp('fcob','text',d.countryOfBirth))+
       fld('Passport Expiration Date',inp('fped','date',d.passportExpiration))+
-      fld('Referred By','<select id="fref"><option value="">-- Select --</option>'+
-        '<option value="Subscriber"'+(d.referredBy==='Subscriber'?' selected':'')+'>Subscriber</option>'+
-        '<option value="Advertisement"'+(d.referredBy==='Advertisement'?' selected':'')+'>Advertisement</option>'+
-        '<option value="Event"'+(d.referredBy==='Event'?' selected':'')+'>Event</option>'+
-        '<option value="Person"'+(d.referredBy==='Person'?' selected':'')+'>Person</option>'+
-        '<option value="Outbound Solicit"'+(d.referredBy==='Outbound Solicit'?' selected':'')+'>Outbound Solicit</option>'+
-        '<option value="ChatGPT"'+(d.referredBy==='ChatGPT'?' selected':'')+'>ChatGPT</option>'+
-        '<option value="Claude"'+(d.referredBy==='Claude'?' selected':'')+'>Claude</option>'+
-        '<option value="CoPilot"'+(d.referredBy==='CoPilot'?' selected':'')+'>CoPilot</option>'+
-        '<option value="Gemini"'+(d.referredBy==='Gemini'?' selected':'')+'>Gemini</option>'+
-        '<option value="Other"'+(d.referredBy==='Other'?' selected':'')+'>Other</option>'+
-      '</select>')+
-      '<div class="field" id="fref-detail-wrap" style="display:'+(REF_DETAIL_TYPES.indexOf(d.referredBy)!==-1?'flex':'none')+'">'+
-        '<label id="fref-detail-label">'+refDetailLabel(d.referredBy)+'</label>'+
-        '<input id="frefdetail" type="text" value="'+(d.referredByDetail||'').toString().replace(/"/g,'&quot;')+'" placeholder="Enter name">'+
-      '</div>'+
+      referredByFieldsHtml('f', d)+
       discountsFieldHtml('fdis', d.discounts, d.discountOther)+
       interestsFieldHtml('fint', d.interests, d.interestOther)+
       fld('Preferred Airline',sel('fpa',AIRLINES,d.preferredAirline))+fld('Preferred Hotel',sel('fph',HOTELS,d.preferredHotel))+fld('Preferred Cruise Line',sel('fpc',CRUISE_LINES,d.preferredCruiseLine))+
@@ -20471,6 +21256,7 @@ function openClientForm(id){
         '<label style="display:flex;align-items:center;gap:6px;font-size:13px;color:#374151;text-transform:none;font-weight:500;cursor:pointer"><input type="checkbox" id="f-paying" '+(d.isPayingClient?'checked':'')+' style="width:15px;height:15px"> Paying Client</label>'+
         '<label style="display:flex;align-items:center;gap:6px;font-size:13px;color:#374151;text-transform:none;font-weight:500;cursor:pointer"><input type="checkbox" id="f-subscriber" '+(d.isSubscriber?'checked':'')+' style="width:15px;height:15px"> Subscriber</label>'+
         '<label style="display:flex;align-items:center;gap:6px;font-size:13px;color:#374151;text-transform:none;font-weight:500;cursor:pointer"><input type="checkbox" id="f-terms-signed" '+(d.termsSigned?'checked':'')+' style="width:15px;height:15px"> Terms and Conditions signed</label>'+
+        '<label style="display:flex;align-items:center;gap:6px;font-size:13px;color:#374151;text-transform:none;font-weight:500;cursor:pointer"><input type="checkbox" id="f-audition-client" '+(d.isAuditionClient?'checked':'')+' style="width:15px;height:15px"> Audition Client</label>'+
       '</div>'+
       (d.termsSigned&&(d.termsSignedAt||d.termsFileUrl)?'<div class="field full" style="font-size:12px;color:#555;margin-top:-6px">Terms and Conditions signed '+(d.termsSignedAt?escHtml(String(d.termsSignedAt).slice(0,10)):'')+(d.termsVersion?' (version '+escHtml(String(d.termsVersion))+')':'')+(d.termsFileUrl?' &middot; <a href="'+escHtml(d.termsFileUrl)+'" target="_blank" rel="noopener" style="color:#2563eb">View signed copy</a>':'')+'</div>':'')+
       '<div class="field full"><label>Attachments (Google Drive Links)</label>'+
@@ -20661,18 +21447,7 @@ function openClientForm(id){
     });
   });
 
-  $('fref').addEventListener('change',function(){
-    var wrap=document.getElementById('fref-detail-wrap');
-    var label=document.getElementById('fref-detail-label');
-    if(REF_DETAIL_TYPES.indexOf(this.value)!==-1){
-      wrap.style.display='flex';
-      label.textContent=refDetailLabel(this.value);
-      document.getElementById('frefdetail').focus();
-    }else{
-      wrap.style.display='none';
-      document.getElementById('frefdetail').value='';
-    }
-  });
+  bindReferredByToggle('f');
   bindDiscountOtherToggle('fdis');
   bindInterestOtherToggle('fint');
 
@@ -22294,6 +23069,12 @@ function updateAirlineRecordPaxWarning(recordRow){
 // letting the fields fall back to block layout) since it sits between the
 // grid-item .field/.modal-section-title children as an extra nesting level.
 function bookedCatSectionHtml(key, title, innerHtml){
+  if(window._bookedCatAllow && window._bookedCatAllow.indexOf(key)===-1){
+    var hidden = window._bookedCatAllow; window._bookedCatAllow = null;
+    var html = bookedCatSectionHtml(key, title, innerHtml);
+    window._bookedCatAllow = hidden;
+    return '<div style="display:none">'+html+'</div>';
+  }
   var collapsedMap = window._bookedCatCollapsed || {};
   var isCollapsed = collapsedMap[key] !== false;
   var bodyId = 'tb-cat-body-'+key;
@@ -22318,7 +23099,15 @@ function backfillSharedMilesManFee(entries, legacyFee){
   filled[0] = Object.assign({}, filled[0]||{}, {milesManFee: legacyFee});
   return filled;
 }
-function bookedTripDetailsHtml(bd){
+// opts.cats (optional): only these Booked Trip Details categories are shown
+// (the others, plus Budget/Trip Name, are still rendered but hidden, so
+// readBookedTripDetails() keeps working unchanged) — used by Audition Trips.
+function bookedTripDetailsHtml(bd, opts){
+  window._bookedCatAllow = (opts && opts.cats) || null;
+  try{ return bookedTripDetailsHtmlInner(bd); }
+  finally{ window._bookedCatAllow = null; }
+}
+function bookedTripDetailsHtmlInner(bd){
   bd = bd || {};
   var air = bd.airline||{}, cru = bd.cruise||{}, ins = bd.insurance||{};
   // bd.hotel/bd.tours/bd.themePark used to each be a single object (one
@@ -22432,15 +23221,18 @@ function bookedTripDetailsHtml(bd){
       return Object.assign({}, r, {segments: segs});
     });
   }
+  var _hideExtras = !!window._bookedCatAllow;
   return ''+
+    (_hideExtras?'<div style="display:none">':'')+
     '<div class="modal-section-title">Budget</div>'+
     '<div style="display:grid;grid-column:1/-1;grid-template-columns:1fr 1fr;gap:12px">'+
       fld('Total Budget ($)',inp('tb-budget-total','number',bd.totalBudget))+
       '<div class="field full"><div class="hint" id="tb-budget-includes" style="text-transform:none;font-weight:400"></div></div>'+
       '<div class="field full"><div class="hint" style="text-transform:none;font-weight:400">Any Miles Man fees will be in addition to this budgeted amount.</div></div>'+
     '</div>'+
+    (_hideExtras?'</div>':'')+
     '<div class="modal-section-title">Booked Trip Details</div>'+
-    fld('Trip Name',inp('tb-trip-name','text',bd.tripName,'e.g. Smith Family Alaska Cruise'))+
+    (_hideExtras?'<div style="display:none">':'')+fld('Trip Name',inp('tb-trip-name','text',bd.tripName,'e.g. Smith Family Alaska Cruise'))+(_hideExtras?'</div>':'')+
     bookedCatSectionHtml('airline','Airline',
       '<div class="field full"><label>Records <span class="hint" style="text-transform:none;font-weight:400">(one per confirmation/PNR — e.g. separate records for different fare types or when not everyone is ticketed together)</span></label>'+
         '<div id="tb-airline-records">'+airlineRecordsListHtml(airlineRecords)+'</div>'+
@@ -23166,6 +23958,7 @@ function openTripForm(id){
       discountsFieldHtml('tdis', d.discounts, d.discountOther)+
       interestsFieldHtml('tint', d.interests, d.interestOther)+
       fld('Product',inp('tpr','text',d.product,'e.g. Airline Booking:Roundtrip Intl Business'))+
+      referredByFieldsHtml('t', d)+
       '<div id="trip-balance-sections">'+tripBalanceSectionsHtml(initCid)+'</div>'+
       fld('Notes','<textarea id="tno">'+(d.notes||'')+'</textarea>',true)+
       bookedTripDetailsHtml(d.booked)+
@@ -23245,6 +24038,7 @@ function openTripForm(id){
   bindTripBalanceListeners();
   bindBookedTripDetailsListeners();
   bindDiscountOtherToggle('tdis');
+  bindReferredByToggle('t');
   bindInterestOtherToggle('tint');
   $('modal').scrollTop = 0;
 }
@@ -23301,7 +24095,7 @@ function saveClient(id){
       certNumber:certRaw?Number(certRaw):undefined
     };
   }).filter(function(rc){return rc.referredName;});
-  const data={name:name,email:email,phone:gv('fp'),streetAddress:gv('fst'),city:gv('fcty'),state:gv('fstate'),zip:gv('fzip'),birthdate:gv('fbd'),countryOfCitizenship:gv('fcoc'),countryOfBirth:gv('fcob'),passportExpiration:gv('fped'),referredBy:referredBy,referredByDetail:referredByDetail,discounts:discountData.discounts,discountOther:discountData.discountOther,interests:interestData.interests,interestOther:interestData.interestOther,preferredAirline:gv('fpa'),preferredHotel:gv('fph'),preferredCruiseLine:gv('fpc'),mileageBalances:mileageBalances,hotelBalances:hotelBalances,cruiseBalances:cruiseBalances,carRentalBalances:carRentalBalances,trainBalance:trainBalance,creditCardBalances:creditCardBalances,airlineCreditCards:airlineCreditCards,hotelCreditCards:hotelCreditCards,notesLog:notesLog,isPayingClient:document.getElementById('f-paying')?document.getElementById('f-paying').checked:false,isSubscriber:document.getElementById('f-subscriber')?document.getElementById('f-subscriber').checked:false,termsSigned:document.getElementById('f-terms-signed')?document.getElementById('f-terms-signed').checked:false,okToText:document.getElementById('f-oktotext')?document.getElementById('f-oktotext').checked:false,attachments:window._currentClientAttachments||[],referralCredits:referralCredits};
+  const data={name:name,email:email,phone:gv('fp'),streetAddress:gv('fst'),city:gv('fcty'),state:gv('fstate'),zip:gv('fzip'),birthdate:gv('fbd'),countryOfCitizenship:gv('fcoc'),countryOfBirth:gv('fcob'),passportExpiration:gv('fped'),referredBy:referredBy,referredByDetail:referredByDetail,discounts:discountData.discounts,discountOther:discountData.discountOther,interests:interestData.interests,interestOther:interestData.interestOther,preferredAirline:gv('fpa'),preferredHotel:gv('fph'),preferredCruiseLine:gv('fpc'),mileageBalances:mileageBalances,hotelBalances:hotelBalances,cruiseBalances:cruiseBalances,carRentalBalances:carRentalBalances,trainBalance:trainBalance,creditCardBalances:creditCardBalances,airlineCreditCards:airlineCreditCards,hotelCreditCards:hotelCreditCards,notesLog:notesLog,isPayingClient:document.getElementById('f-paying')?document.getElementById('f-paying').checked:false,isSubscriber:document.getElementById('f-subscriber')?document.getElementById('f-subscriber').checked:false,termsSigned:document.getElementById('f-terms-signed')?document.getElementById('f-terms-signed').checked:false,isAuditionClient:document.getElementById('f-audition-client')?document.getElementById('f-audition-client').checked:false,okToText:document.getElementById('f-oktotext')?document.getElementById('f-oktotext').checked:false,attachments:window._currentClientAttachments||[],referralCredits:referralCredits};
   // Terms box may have changed: let the credit card form's check see it (see publishTermsIndex).
   setTimeout(publishTermsIndex, 1500);
   var resultId = id;
@@ -23314,6 +24108,7 @@ function saveClient(id){
     // trip already on file still showing the old name everywhere except
     // the Clients page, which is the only view that reads client.name live.
     db.trips=db.trips.map(function(t){return t.clientId===id?Object.assign({},t,{clientName:name}):t;});
+    (db.auditionTrips||[]).forEach(function(t){ if(t.clientId===id) t.clientName=name; });
     toast('Client updated');
   }else{
     resultId = newId('C',db.clients);
@@ -23362,7 +24157,7 @@ function saveTrip(id){
   const oldLinkedTripIds=id?((db.trips.find(function(t){return t.id===id;})||{}).linkedTripIds||[]):[];
   const tripDiscountData=readDiscounts('tdis');
   const tripInterestData=readInterests('tint');
-  const data={clientId:clientId,clientName:client?client.name:'',clientIds:additionalClientIds,linkedTripIds:linkedTripIds,supplierId:supplierId,supplierName:supplier?supplier.name:'',origin:gv('tor'),destination:dest,departDate:gv('tdd'),returnDate:gv('trd'),status:gv('tst')||'Planning',type:gv('tty')||'Leisure',airline:gv('tai'),flightClass:gv('tcl')||'Economy',hotel:gv('tho'),hotelProperty:gv('thp'),hotelNights:gn('thn'),hotelCertificates:readHotelCertificates(),cruiseLine:gv('tcr'),shipName:gv('tship'),vvVoucherExpiry:gv('tvv-exp'),pointsUsed:gn('tpu'),cashPaid:gn('tcp'),totalValue:gn('tva'),bookingRef:gv('tbr'),invoiceDate:gv('tinv'),discounts:tripDiscountData.discounts,discountOther:tripDiscountData.discountOther,interests:tripInterestData.interests,interestOther:tripInterestData.interestOther,product:gv('tpr'),notes:gv('tno'),booked:readBookedTripDetails()};
+  const data={clientId:clientId,clientName:client?client.name:'',clientIds:additionalClientIds,linkedTripIds:linkedTripIds,supplierId:supplierId,supplierName:supplier?supplier.name:'',origin:gv('tor'),destination:dest,departDate:gv('tdd'),returnDate:gv('trd'),status:gv('tst')||'Planning',type:gv('tty')||'Leisure',airline:gv('tai'),flightClass:gv('tcl')||'Economy',hotel:gv('tho'),hotelProperty:gv('thp'),hotelNights:gn('thn'),hotelCertificates:readHotelCertificates(),cruiseLine:gv('tcr'),shipName:gv('tship'),vvVoucherExpiry:gv('tvv-exp'),pointsUsed:gn('tpu'),cashPaid:gn('tcp'),totalValue:gn('tva'),bookingRef:gv('tbr'),invoiceDate:gv('tinv'),discounts:tripDiscountData.discounts,discountOther:tripDiscountData.discountOther,interests:tripInterestData.interests,interestOther:tripInterestData.interestOther,product:gv('tpr'),referredBy:readReferredBy('t').referredBy,referredByDetail:readReferredBy('t').referredByDetail,notes:gv('tno'),booked:readBookedTripDetails()};
   if(client){
     client.mileageBalances=readBalanceGrid('mb',AIRLINES,AIRLINE_STATUS);
     client.hotelBalances=readBalanceGrid('hb',HOTELS,HOTEL_STATUS);
@@ -23431,6 +24226,8 @@ function delClient(id){
   snapshot('Delete client: '+c.name);
   db.clients=db.clients.filter(function(x){return x.id!==id;});
   db.trips=db.trips.filter(function(t){return t.clientId!==id;});
+  db.auditionTrips=(db.auditionTrips||[]).filter(function(t){return t.clientId!==id;});
+  db.auditionTrips.forEach(function(t){ if(t.studentClientId===id){ t.studentName=c.name; t.studentClientId=''; } });
   if(selCid===id) selCid=null;
   saveDB();toast('Client deleted');render();
 }
@@ -23441,6 +24238,426 @@ function delTrip(id){
   db.trips=db.trips.filter(function(t){return t.id!==id;});
   saveDB();toast('Trip deleted');render();
 }
+
+// ── Audition Trips ───────────────────────────────────────────────────────
+// A separate record type (db.auditionTrips) for college audition travel,
+// modeled on the regular Trips tab: same Status values, supplier/invoice
+// fields, and the very same Booked Trip Details sections (Airline, Hotel,
+// Transfers / Car Service, Train — the other sections are hidden, see
+// bookedTripDetailsHtml's opts.cats), but with the audition-specific parts
+// on top: the parent/guardian is the Client, the student is a link to a
+// client record, and each school auditioned for is its own row (School,
+// Audition Date, Audition Time, City, State). The public audition intake
+// form's emails import straight into these (processAuditionFormRow).
+// Same school list (by state) as audition-intake-form.html's RAW list —
+// used for the School suggestions and to fill State when the audition is on
+// campus. Mirror new schools there.
+const AUDITION_SCHOOLS_RAW = `AL:Auburn University|Samford University|University of Alabama|University of Alabama at Birmingham|University of Mobile|University of Montevallo|University of South Alabama
+AZ:Arizona State University|University of Arizona
+AR:Arkansas State University|John Brown University|Ouachita Baptist University|Southern Arkansas University
+CA:AMDA College of the Performing Arts (Los Angeles)|Azusa Pacific University|Biola University|California State University, Chico|California State University, East Bay|California State University, Fullerton|California State University, Northridge|California State University, San Bernardino|Concordia University Irvine|Pepperdine University|San Diego State University|San Francisco State University|San José State University|Santa Clara University|University of California, Irvine|University of California, Los Angeles (UCLA)|University of Redlands|University of Southern California (USC)|University of the Pacific|Vanguard University
+CO:Colorado Mesa University|Colorado State University|Fort Lewis College|Metropolitan State University of Denver|University of Colorado Boulder|University of Northern Colorado
+CT:Norwalk Conservatory of the Arts|Sacred Heart University|University of Hartford (The Hartt School)|Western Connecticut State University
+DC:American University|Catholic University of America|Howard University
+FL:Eckerd College|Flagler College|Florida Atlantic University|Florida International University|Florida Southern College|Florida State University|Jacksonville University|Lynn University|New World School of the Arts|Nova Southeastern University|Palm Beach Atlantic University|Rollins College|University of Central Florida|University of Florida|University of Miami|University of Tampa|University of West Florida
+GA:Berry College|Brenau University|Columbus State University|Kennesaw State University|LaGrange College|Piedmont University|Reinhardt University|Shorter University|University of West Georgia|Valdosta State University|Young Harris College
+HI:University of Hawaiʻi at Mānoa
+ID:Northwest Nazarene University|University of Idaho
+IL:Columbia College Chicago|Eastern Illinois University|Illinois State University|Illinois Wesleyan University|Loyola University Chicago|Millikin University|Monmouth College|North Central College|Northwestern University|Rockford University|Roosevelt University (CCPA)|Southern Illinois University Carbondale|Western Illinois University
+IN:Anderson University (IN)|Ball State University|Bethel University (IN)|Butler University|DePauw University|Indiana University Bloomington|Indiana University South Bend|Purdue University Fort Wayne|Saint Mary's College (IN)|Taylor University|University of Notre Dame|Valparaiso University
+IA:Central College|Coe College|Drake University|Iowa State University|University of Iowa|Waldorf University
+KS:Fort Hays State University|Kansas State University|University of Kansas|Washburn University|Wichita State University
+KY:Eastern Kentucky University|Murray State University|Northern Kentucky University|University of Kentucky|Western Kentucky University
+LA:Northwestern State University of Louisiana|Tulane University
+ME:Colby College|University of Southern Maine
+MD:Bowie State University|Frostburg State University|McDaniel College
+MA:Boston Conservatory at Berklee|Boston University|Brandeis University|Dean College|Emerson College|Suffolk University
+MI:Central Michigan University|Eastern Michigan University|Michigan State University|Oakland University|Saginaw Valley State University|University of Michigan|Wayne State University|Western Michigan University
+MN:Augsburg University|Minnesota State University, Mankato|St. Olaf College|University of Minnesota Duluth|University of Northwestern – St. Paul
+MS:Belhaven University|Mississippi College|University of Mississippi (Ole Miss)
+MO:College of the Ozarks|Culver-Stockton College|Lindenwood University|Missouri Baptist University|Missouri Southern State University|Missouri State University|Southeast Missouri State University|Stephens College|Truman State University|University of Central Missouri|Webster University
+MT:University of Montana
+NE:Creighton University|Hastings College|Nebraska Wesleyan University|University of Nebraska at Kearney|University of Nebraska Omaha
+NV:University of Nevada, Reno
+NH:Plymouth State University|University of New Hampshire
+NJ:Centenary University|Drew University|Fairleigh Dickinson University|Monmouth University|Montclair State University|Princeton University|Rider University|Rowan University|Rutgers University–Camden|Seton Hall University
+NM:New Mexico Highlands University|New Mexico State University
+NY:AMDA (New York)|Binghamton University (SUNY)|Circle in the Square Theatre School|City College of New York (CUNY)|Five Towns College|Hartwick College|Hofstra University|Institute for American Musical Theatre|Ithaca College|Long Island University Post|Manhattan School of Music|Manhattanville University|Marymount Manhattan College|Molloy University / CAP21|Nazareth University|New York Film Academy|New York University – Steinhardt|New York University – Tisch|Niagara University|Pace University|Russell Sage College|SUNY Brockport|SUNY Cortland|SUNY Fredonia|SUNY Geneseo|SUNY Oswego|SUNY Potsdam|Syracuse University|The New School|University at Albany (SUNY)|University at Buffalo (SUNY)|Wagner College
+NC:Barton College|Catawba College|Duke University|East Carolina University|Elon University|Greensboro College|High Point University|Lees-McRae College|Mars Hill University|University of North Carolina at Chapel Hill|University of North Carolina at Charlotte|University of North Carolina at Greensboro|University of North Carolina Wilmington|Western Carolina University|William Peace University
+ND:North Dakota State University|University of North Dakota
+OH:Baldwin Wallace University|Bowling Green State University|Denison University|Heidelberg University|Kent State University|Marietta College|Miami University (OH)|Muskingum University|Oberlin College & Conservatory|Ohio Northern University|Ohio University|Otterbein University|Shawnee State University|University of Cincinnati (CCM)|University of Mount Union|Wright State University|Xavier University|Youngstown State University
+OK:East Central University|Oklahoma City University|Oklahoma State University|Southeastern Oklahoma State University|University of Central Oklahoma|University of Oklahoma|University of Tulsa
+OR:Linfield University|Southern Oregon University
+PA:Arcadia University|Carnegie Mellon University|DeSales University|East Stroudsburg University|Eastern University|Indiana University of Pennsylvania|Kutztown University|Lycoming College|Marywood University|Messiah University|Muhlenberg College|Penn State University|PennWest University|Point Park University|Saint Joseph's University|Seton Hill University|Slippery Rock University|Temple University|West Chester University|Wilkes University|York College of Pennsylvania
+RI:Rhode Island College|University of Rhode Island
+SC:Anderson University (SC)|Coastal Carolina University|Coker University|Converse University|Newberry College|North Greenville University|University of South Carolina|Winthrop University
+SD:University of South Dakota
+TN:Austin Peay State University|Belmont University|East Tennessee State University|Lipscomb University|Middle Tennessee State University|Tennessee Tech University|University of Memphis
+TX:Abilene Christian University|Baylor University|East Texas Baptist University|KD Conservatory|Midwestern State University|Sam Houston State University|Southern Methodist University (SMU)|St. Edward's University|Stephen F. Austin State University|Tarleton State University|Texas Christian University (TCU)|Texas State University|Texas Tech University|Texas Wesleyan University|Texas Woman's University|University of Texas at Arlington|University of Texas at El Paso|West Texas A&M University
+UT:Brigham Young University|Southern Utah University|University of Utah|Utah State University|Utah Valley University|Weber State University|Westminster University (UT)
+VT:University of Vermont
+VA:Christopher Newport University|Eastern Mennonite University|Emory & Henry University|George Mason University|Hollins University|James Madison University|Liberty University|Longwood University|Randolph College|Shenandoah University (Conservatory)|Sweet Briar College|University of Mary Washington|Virginia Commonwealth University
+WA:Central Washington University|Cornish College of the Arts|Pacific Lutheran University|Western Washington University
+WV:Marshall University|West Virginia University|West Virginia Wesleyan College
+WI:Carthage College|Edgewood College|University of Wisconsin–Eau Claire|University of Wisconsin–Stevens Point|Viterbo University
+WY:University of Wyoming`;
+var _auditionSchoolsCache = null;
+function auditionSchools(){
+  if(_auditionSchoolsCache) return _auditionSchoolsCache;
+  var out = [];
+  AUDITION_SCHOOLS_RAW.split('\n').forEach(function(line){
+    var i = line.indexOf(':');
+    if(i<0) return;
+    var st = line.slice(0,i).trim();
+    line.slice(i+1).split('|').forEach(function(n){ n = n.trim(); if(n) out.push({name:n, st:st}); });
+  });
+  out.sort(function(a,b){ return a.name.localeCompare(b.name); });
+  _auditionSchoolsCache = out;
+  return out;
+}
+function auditionStateForSchool(name){
+  var key = (name||'').trim().toLowerCase();
+  if(!key) return '';
+  var hit = auditionSchools().find(function(s){ return s.name.toLowerCase()===key; });
+  return hit ? hit.st : '';
+}
+// Where each group-audition event on the intake form actually takes place
+// (keyed by the short event name the form puts at the start of every
+// location line).
+var AUDITION_EVENT_PLACES = {
+  'new york unifieds': {city:'New York', state:'NY'},
+  'chicago unifieds': {city:'Chicago', state:'IL'},
+  'los angeles unifieds': {city:'Anaheim', state:'CA'},
+  'moonifieds, dallas': {city:'Dallas', state:'TX'},
+  'western ny unifieds, buffalo': {city:'Buffalo', state:'NY'},
+  'mtca, anaheim': {city:'Anaheim', state:'CA'},
+  'setc, lexington': {city:'Lexington', state:'KY'}
+};
+function auditionPlaceFromEvent(event, school){
+  var e = (event||'').trim();
+  var known = AUDITION_EVENT_PLACES[e.toLowerCase()];
+  if(known) return {city:known.city, state:known.state};
+  var m = e.match(/^([^,]+),\s*([A-Za-z]{2})$/);
+  if(m) return {city:m[1].trim(), state:m[2].toUpperCase()};
+  // On campus (or anything unrecognized): the school's own state, city left
+  // for a person to fill in.
+  return {city:'', state:auditionStateForSchool(school)};
+}
+// "9:30 AM" -> "09:30" (what <input type="time"> wants).
+function auditionTimeTo24(t){
+  var m = (t||'').trim().match(/^(\d{1,2}):(\d{2})\s*(AM|PM)$/i);
+  if(!m) return /^\d{2}:\d{2}$/.test((t||'').trim()) ? t.trim() : '';
+  var h = parseInt(m[1],10)%12;
+  if(m[3].toUpperCase()==='PM') h += 12;
+  return String(h).padStart(2,'0')+':'+m[2];
+}
+function auditionTimeDisplay(t){
+  var m = (t||'').match(/^(\d{2}):(\d{2})$/);
+  if(!m) return t||'';
+  var h = parseInt(m[1],10);
+  return ((h%12)||12)+':'+m[2]+' '+(h>=12?'PM':'AM');
+}
+function auditionDateDisplay(iso){
+  var m = (iso||'').match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if(!m) return iso||'';
+  return new Date(parseInt(m[1],10), parseInt(m[2],10)-1, parseInt(m[3],10)).toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'});
+}
+var AUDITION_PACKAGES = ['Full Season Concierge','Unifieds Trip','Campus Audition Trip','Prep Trip','Not sure yet — help me choose'];
+var AUDITION_BOOKED_CATS = ['airline','hotel','transfers','train'];
+function auditionTripStudent(t){
+  var c = t.studentClientId ? db.clients.find(function(x){return x.id===t.studentClientId;}) : null;
+  return c ? c.name : (t.studentName||'');
+}
+function auditionTripFirstDate(t){
+  var ds = (t.auditions||[]).map(function(a){return a.date;}).filter(Boolean).sort();
+  return ds[0]||'';
+}
+function auditionTripBookedChips(t){
+  var bd = t.booked||{};
+  var out = [];
+  var air = bd.airline||{};
+  if((air.records||[]).length) out.push('Air');
+  if((bd.hotel||[]).length) out.push('Hotel');
+  if((bd.transfers||[]).length) out.push('Car Service');
+  if((bd.train||[]).length) out.push('Train');
+  return out;
+}
+function auditionLineHtml(a){
+  var place = [a.city, a.state].filter(Boolean).join(', ');
+  var when = [auditionDateDisplay(a.date), auditionTimeDisplay(a.time)].filter(Boolean).join(' ');
+  return '<div style="font-size:12px;line-height:1.5"><b>'+escHtml(a.school||'(school)')+'</b>'+(when?' &middot; '+escHtml(when):'')+(place?' &middot; '+escHtml(place):'')+'</div>';
+}
+
+function renderAuditionTrips(){
+  var sortCol = window._atSortCol || 'firstDate';
+  var sortDir = window._atSortDir || 'asc';
+  var statusF = window._atStatusFilter || 'active';
+  var q = (window._atSearch||'').toLowerCase();
+  var selC = db.clients.find(function(c){return c.id===selCid;});
+  var all = db.auditionTrips || [];
+  var list = all.filter(function(t){
+    if(selCid && t.clientId!==selCid && t.studentClientId!==selCid) return false;
+    if(statusF==='active' && t.status==='Cancelled') return false;
+    if(statusF!=='active' && statusF!=='all' && t.status!==statusF) return false;
+    if(!q) return true;
+    var hay = [t.clientName, auditionTripStudent(t), t.package, t.prepCompany, t.bookingRef].concat((t.auditions||[]).map(function(a){return [a.school,a.city,a.state].join(' ');})).join(' ').toLowerCase();
+    return hay.indexOf(q)!==-1;
+  });
+  list = list.slice().sort(function(a,b){
+    var av, bv;
+    if(sortCol==='firstDate'){ av = auditionTripFirstDate(a); bv = auditionTripFirstDate(b); if(!av && !bv) return 0; if(!av) return 1; if(!bv) return -1; }
+    else if(sortCol==='student'){ av = auditionTripStudent(a).toLowerCase(); bv = auditionTripStudent(b).toLowerCase(); }
+    else if(sortCol==='clientName'){ av = (a.clientName||'').toLowerCase(); bv = (b.clientName||'').toLowerCase(); }
+    else if(sortCol==='revenue'){ av = Number(a.revenue)||0; bv = Number(b.revenue)||0; }
+    else { av = (a[sortCol]||'').toString().toLowerCase(); bv = (b[sortCol]||'').toString().toLowerCase(); }
+    if(av<bv) return sortDir==='asc'?-1:1;
+    if(av>bv) return sortDir==='asc'?1:-1;
+    return 0;
+  });
+  function arrow(col){ return sortCol===col ? (sortDir==='asc'?' &#9650;':' &#9660;') : ''; }
+  var totalRevenue = list.reduce(function(a,t){ return a+(Number(t.revenue)||0); },0);
+  var upcoming = all.filter(function(t){ return t.status!=='Cancelled' && t.status!=='Completed'; }).length;
+  $('main').innerHTML =
+    '<div class="page-hdr">'+
+      '<div>'+
+        '<div class="page-title">'+(selC?escHtml(selC.name)+"'s Audition Trips":'Audition Trips')+'</div>'+
+        (selC?'<button class="back-btn" id="btn-back">&#8592; All audition trips</button>':'')+
+      '</div>'+
+      '<button class="add-btn" id="btn-add-audition-trip">+ Add Audition Trip</button>'+
+    '</div>'+
+    '<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:16px">'+
+      '<div class="stat"><div class="stat-lbl">Audition Trips</div><div class="stat-val">'+list.length+'</div></div>'+
+      '<div class="stat"><div class="stat-lbl">Open (not completed or cancelled)</div><div class="stat-val">'+upcoming+'</div></div>'+
+      '<div class="stat"><div class="stat-lbl">Total Revenue</div><div class="stat-val">$'+money(totalRevenue)+'</div></div>'+
+    '</div>'+
+    '<div class="search-row">'+
+      '<input id="at-search" placeholder="Search client, student, school, city..." value="'+escHtml(window._atSearch||'')+'"/>'+
+      '<select id="at-status-filter" style="padding:7px 12px;border-radius:7px;border:1px solid #d1d5db;font-size:12px;font-family:inherit">'+
+        '<option value="active"'+(statusF==='active'?' selected':'')+'>All except Cancelled</option>'+
+        '<option value="all"'+(statusF==='all'?' selected':'')+'>All statuses</option>'+
+        STATUSES.map(function(s){ return '<option value="'+s+'"'+(statusF===s?' selected':'')+'>'+s+'</option>'; }).join('')+
+      '</select>'+
+    '</div>'+
+    '<div class="tbl-wrap"><table><thead><tr>'+
+      '<th class="at-sort-th" data-sort="clientName" style="cursor:pointer">Client Name'+arrow('clientName')+'</th>'+
+      '<th class="at-sort-th" data-sort="student" style="cursor:pointer">Student'+arrow('student')+'</th>'+
+      '<th class="at-sort-th" data-sort="package" style="cursor:pointer">Package'+arrow('package')+'</th>'+
+      '<th class="at-sort-th" data-sort="firstDate" style="cursor:pointer">Auditions (School &middot; Date &middot; Time &middot; City, State)'+arrow('firstDate')+'</th>'+
+      '<th class="at-sort-th" data-sort="status" style="cursor:pointer">Status'+arrow('status')+'</th>'+
+      '<th>Booked</th>'+
+      '<th class="at-sort-th" data-sort="revenue" style="cursor:pointer">Revenue'+arrow('revenue')+'</th>'+
+      '<th></th>'+
+    '</tr></thead><tbody>'+
+    (list.length ? list.map(function(t){
+      var stu = auditionTripStudent(t);
+      var chips = auditionTripBookedChips(t);
+      return '<tr class="at-row" data-id="'+t.id+'" style="cursor:pointer">'+
+        '<td>'+(t.clientId?'<span class="open-client" data-id="'+t.clientId+'" style="color:#2563eb;cursor:pointer">'+escHtml(t.clientName||'')+'</span>':escHtml(t.clientName||''))+'</td>'+
+        '<td>'+(t.studentClientId?'<span class="open-client" data-id="'+t.studentClientId+'" style="color:#2563eb;cursor:pointer">'+escHtml(stu)+'</span>':escHtml(stu))+'</td>'+
+        '<td>'+escHtml(t.package||'')+'</td>'+
+        '<td>'+((t.auditions||[]).length ? t.auditions.map(auditionLineHtml).join('') : '<span style="color:#aaa">&mdash;</span>')+'</td>'+
+        '<td><span class="badge '+(BCLS[t.status]||'b-gray')+'">'+escHtml(t.status||'Planning')+'</span></td>'+
+        '<td>'+(chips.length?chips.map(function(c){return '<span class="badge b-gray" style="margin-right:4px">'+c+'</span>';}).join(''):'<span style="color:#aaa">&mdash;</span>')+'</td>'+
+        '<td>$'+money(t.revenue)+'</td>'+
+        '<td style="white-space:nowrap"><button class="icon-btn edit-at" data-id="'+t.id+'" title="Edit">&#9998;</button> <button class="icon-btn del-at" data-id="'+t.id+'" title="Delete">&#128465;</button></td>'+
+      '</tr>';
+    }).join('') : '<tr><td colspan="8" style="text-align:center;color:#aaa;padding:24px">No audition trips yet. They are created automatically from the audition intake form, or add one with the button above.</td></tr>')+
+    '</tbody></table></div>';
+
+  $('btn-add-audition-trip').addEventListener('click', function(){ openAuditionTripForm(); });
+  if($('btn-back')) $('btn-back').addEventListener('click', function(){ selCid = null; render(); });
+  $('at-search').addEventListener('input', function(){
+    var pos = this.selectionStart;
+    window._atSearch = this.value;
+    renderAuditionTrips();
+    var el = $('at-search');
+    if(el){ el.focus(); try{ el.setSelectionRange(pos,pos); }catch(e){} }
+  });
+  $('at-status-filter').addEventListener('change', function(){ window._atStatusFilter = this.value; renderAuditionTrips(); });
+  document.querySelectorAll('.at-sort-th').forEach(function(th){
+    th.addEventListener('click', function(){
+      var col = th.dataset.sort;
+      if(window._atSortCol===col) window._atSortDir = (window._atSortDir==='asc') ? 'desc' : 'asc';
+      else { window._atSortCol = col; window._atSortDir = 'asc'; }
+      renderAuditionTrips();
+    });
+  });
+  document.querySelectorAll('#main .open-client').forEach(function(span){
+    span.addEventListener('click', function(e){ e.stopPropagation(); openClientForm(span.dataset.id); });
+  });
+  document.querySelectorAll('.edit-at').forEach(function(btn){
+    btn.addEventListener('click', function(e){ e.stopPropagation(); openAuditionTripForm(btn.dataset.id); });
+  });
+  document.querySelectorAll('.del-at').forEach(function(btn){
+    btn.addEventListener('click', function(e){ e.stopPropagation(); delAuditionTrip(btn.dataset.id); });
+  });
+  document.querySelectorAll('.at-row').forEach(function(row){
+    row.addEventListener('click', function(e){
+      if(e.target.closest('button, .open-client')) return;
+      openAuditionTripForm(row.dataset.id);
+    });
+  });
+}
+
+function delAuditionTrip(id){
+  if(!confirm('Delete this audition trip?')) return;
+  snapshot('Delete audition trip');
+  db.auditionTrips = (db.auditionTrips||[]).filter(function(t){return t.id!==id;});
+  saveDB(); toast('Audition trip deleted'); render();
+}
+
+function auditionRowHtml(a){
+  a = a || {};
+  function cell(label, html){ return '<div class="field"><label>'+label+'</label>'+html+'</div>'; }
+  return '<div class="at-aud-row" style="border:1px solid #e5e7eb;border-radius:8px;padding:12px;margin-bottom:10px;background:#fafafa">'+
+    '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px"><b class="at-aud-num" style="font-size:12px;color:#374151"></b>'+
+      '<button type="button" class="at-aud-remove" style="background:none;border:none;color:#dc2626;cursor:pointer;font-size:12px">Remove</button></div>'+
+    '<div style="display:grid;grid-template-columns:repeat(2,1fr);gap:10px">'+
+      cell('School','<input class="at-aud-school" list="at-school-list" value="'+escHtml(a.school||'')+'" placeholder="Start typing a school...">')+
+      cell('Audition Date','<input class="at-aud-date" type="date" value="'+escHtml(a.date||'')+'">')+
+      cell('Audition Time','<input class="at-aud-time" type="time" value="'+escHtml(a.time||'')+'">')+
+      cell('City','<input class="at-aud-city" value="'+escHtml(a.city||'')+'" placeholder="e.g. Anaheim">')+
+      cell('State','<input class="at-aud-state" maxlength="2" value="'+escHtml(a.state||'')+'" placeholder="e.g. CA" style="text-transform:uppercase">')+
+      cell('Event / Location <span class="hint" style="text-transform:none;font-weight:400">(optional)</span>','<input class="at-aud-event" value="'+escHtml(a.event||'')+'" placeholder="e.g. Chicago Unifieds, or On campus">')+
+    '</div></div>';
+}
+function renumberAuditionRows(){
+  document.querySelectorAll('#at-aud-rows .at-aud-row').forEach(function(row, i){
+    row.querySelector('.at-aud-num').textContent = 'Audition '+(i+1);
+  });
+}
+function readAuditionRows(){
+  return Array.from(document.querySelectorAll('#at-aud-rows .at-aud-row')).map(function(row){
+    function v(sel){ var el = row.querySelector(sel); return el ? el.value.trim() : ''; }
+    return {school:v('.at-aud-school'), date:v('.at-aud-date'), time:v('.at-aud-time'), city:v('.at-aud-city'), state:v('.at-aud-state').toUpperCase(), event:v('.at-aud-event')};
+  }).filter(function(a){ return a.school || a.date || a.time || a.city || a.state || a.event; });
+}
+
+function openAuditionTripForm(id){
+  var d = id ? ((db.auditionTrips||[]).find(function(t){return t.id===id;})||{}) : {};
+  var initCid = d.clientId || selCid || '';
+  var sortedClients = db.clients.slice().sort(function(a,b){ return (a.name||'').toLowerCase().localeCompare((b.name||'').toLowerCase()); });
+  function clientOpts(selectedId){
+    return sortedClients.map(function(c){ return '<option value="'+c.id+'"'+(c.id===selectedId?' selected':'')+'>'+escHtml(c.name)+' ('+c.id+')</option>'; }).join('');
+  }
+  var vopts = db.vendors.slice().sort(function(a,b){ return (a.name||'').toLowerCase().localeCompare((b.name||'').toLowerCase()); }).map(function(v){
+    return '<option value="'+v.id+'"'+(v.id===d.supplierId?' selected':'')+'>'+escHtml(v.name)+'</option>';
+  }).join('');
+  var auditions = (d.auditions && d.auditions.length) ? d.auditions : [{}];
+  $('modal').innerHTML =
+    '<div class="modal-hdr"><div class="modal-title">'+(id?'Edit Audition Trip':'Add Audition Trip')+'</div><button class="close-btn" id="modal-close">&#x2715;</button></div>'+
+    '<div class="fg">'+
+      fld('Client Name <span class="hint" style="text-transform:none;font-weight:400">(parent / guardian)</span>', searchableSelectWrap('<select id="tc"><option value="">Select client...</option>'+clientOpts(initCid)+'</select>','Search clients...'), true)+
+      fld('Student <span class="hint" style="text-transform:none;font-weight:400">(pick from client records)</span>', searchableSelectWrap('<select id="at-student"><option value="">Not linked to a client record</option>'+clientOpts(d.studentClientId||'')+'</select>','Search clients...'), true)+
+      fld('Student Name <span class="hint" style="text-transform:none;font-weight:400">(used when the student is not a client record; filled in automatically when you pick one above)</span>', inp('at-student-name','text',auditionTripStudent(d),'e.g. Jamie Rivera'), true)+
+      fld('Status', sel('tst',STATUSES,d.status||'Planning'))+
+      fld('Package', sel('at-package',AUDITION_PACKAGES,d.package))+
+      fld('Audition Prep Company', inp('at-prep','text',d.prepCompany,'e.g. My College Audition (MCA)'))+
+      fld('Number of Travelers', inp('at-travelers','text',d.travelers,'student plus guests'))+
+      fld('Home Airport or City', inp('at-airport','text',d.homeAirport,'e.g. EWR'))+
+      '<div class="field" style="justify-content:flex-end"><label style="display:flex;align-items:center;gap:6px;font-size:13px;color:#374151;text-transform:none;font-weight:500;cursor:pointer"><input type="checkbox" id="at-points" '+(d.pointsAddon?'checked':'')+' style="width:15px;height:15px"> Points and Miles add-on</label></div>'+
+      fld('Supplier','<select id="tsup"><option value="">None</option>'+vopts+'</select>')+
+      fld('Invoice Number', inp('tbr','text',d.bookingRef,'e.g. INV-10234'))+
+      fld('Invoice Date', inp('at-invdate','date',d.invoiceDate))+
+      fld('Revenue ($)', inp('at-revenue','number',d.revenue||0,'Package and booking fees collected'))+
+      referredByFieldsHtml('a', d)+
+      '<div class="modal-section-title">Auditions</div>'+
+      '<div class="field full"><div class="hint" style="text-transform:none;font-weight:400;margin-bottom:6px">One entry per school: School, Audition Date, Audition Time, City and State.</div>'+
+        '<datalist id="at-school-list">'+auditionSchools().map(function(s){ return '<option value="'+escHtml(s.name)+'">'; }).join('')+'</datalist>'+
+        '<div id="at-aud-rows">'+auditions.map(auditionRowHtml).join('')+'</div>'+
+        '<button type="button" id="at-aud-add" style="padding:5px 14px;border-radius:7px;border:1px solid #d1d5db;background:#fff;color:#2563eb;cursor:pointer;font-size:12px;font-family:inherit">+ Add Another Audition</button>'+
+      '</div>'+
+      fld('Notes','<textarea id="tno">'+escHtml(d.notes||'')+'</textarea>',true)+
+      bookedTripDetailsHtml(d.booked, {cats:AUDITION_BOOKED_CATS})+
+    '</div>'+
+    '<div class="form-actions form-actions-sticky"><button class="cancel-btn" id="modal-cancel">Cancel</button><button class="save-btn" id="modal-save-at" data-id="'+(id||'')+'">Save Audition Trip</button></div>';
+  $('modal').classList.add('modal-wide');
+  $('overlay').classList.add('open');
+  $('modal-close').addEventListener('click', closeModal);
+  $('modal-cancel').addEventListener('click', closeModal);
+  $('modal-save-at').addEventListener('click', function(){ saveAuditionTrip(this.dataset.id); });
+  renumberAuditionRows();
+  $('at-student').addEventListener('change', function(){
+    var c = db.clients.find(function(x){return x.id===$('at-student').value;});
+    if(c) $('at-student-name').value = c.name;
+  });
+  $('at-aud-add').addEventListener('click', function(){
+    var tmp = document.createElement('div');
+    tmp.innerHTML = auditionRowHtml({});
+    $('at-aud-rows').appendChild(tmp.firstChild);
+    renumberAuditionRows();
+  });
+  // One delegated handler for the rows: Remove, and School -> State fill-in.
+  $('at-aud-rows').addEventListener('click', function(e){
+    if(!e.target.classList.contains('at-aud-remove')) return;
+    var row = e.target.closest('.at-aud-row');
+    if(row) row.remove();
+    if(!document.querySelector('#at-aud-rows .at-aud-row')){
+      var tmp = document.createElement('div');
+      tmp.innerHTML = auditionRowHtml({});
+      $('at-aud-rows').appendChild(tmp.firstChild);
+    }
+    renumberAuditionRows();
+  });
+  $('at-aud-rows').addEventListener('change', function(e){
+    if(!e.target.classList.contains('at-aud-school')) return;
+    var row = e.target.closest('.at-aud-row');
+    var stateEl = row && row.querySelector('.at-aud-state');
+    if(stateEl && !stateEl.value) stateEl.value = auditionStateForSchool(e.target.value);
+  });
+  bindReferredByToggle('a');
+  bindBookedTripDetailsListeners();
+  $('modal').scrollTop = 0;
+}
+
+function saveAuditionTrip(id){
+  var clientId = gv('tc');
+  if(!clientId){ toast('Client is required','err'); return; }
+  // Same per-record airline passenger-count check the Trip form applies.
+  var airlineRecordRows = document.querySelectorAll('#tb-airline-records .airline-record-row');
+  for(var ari=0; ari<airlineRecordRows.length; ari++){
+    var arRow = airlineRecordRows[ari];
+    var arNum = Number((arRow.querySelector('.airline-record-numpax')||{}).value)||0;
+    var arPaxSel = arRow.querySelector('.airline-record-passengers');
+    var arCount = arPaxSel ? arPaxSel.selectedOptions.length : 0;
+    if(arNum && arCount!==arNum){
+      toast((airlineRecordRows.length>1?'Airline Record '+(ari+1):'Airline')+': '+arCount+' passenger'+(arCount!==1?'s':'')+' selected but Number of Passengers is '+arNum+' — they must match','err');
+      return;
+    }
+  }
+  snapshot(id?'Edit audition trip':'Add audition trip');
+  if(!db.auditionTrips) db.auditionTrips = [];
+  var client = db.clients.find(function(c){return c.id===clientId;});
+  var studentId = gv('at-student');
+  var studentClient = studentId ? db.clients.find(function(c){return c.id===studentId;}) : null;
+  var supplierId = gv('tsup');
+  var supplier = supplierId ? db.vendors.find(function(v){return v.id===supplierId;}) : null;
+  var data = {
+    clientId: clientId, clientName: client ? client.name : '',
+    studentClientId: studentClient ? studentClient.id : '',
+    studentName: studentClient ? studentClient.name : gv('at-student-name'),
+    type: 'Audition', status: gv('tst')||'Planning',
+    package: gv('at-package'), prepCompany: gv('at-prep'), travelers: gv('at-travelers'), homeAirport: gv('at-airport'),
+    pointsAddon: !!($('at-points')||{}).checked,
+    supplierId: supplierId, supplierName: supplier ? supplier.name : '',
+    bookingRef: gv('tbr'), invoiceDate: gv('at-invdate'), revenue: Number(gv('at-revenue'))||0,
+    referredBy: readReferredBy('a').referredBy, referredByDetail: readReferredBy('a').referredByDetail,
+    notes: gv('tno'),
+    auditions: readAuditionRows(),
+    booked: readBookedTripDetails()
+  };
+  if(id){
+    db.auditionTrips = db.auditionTrips.map(function(t){ return t.id===id ? Object.assign({},t,data) : t; });
+    toast('Audition trip updated');
+  } else {
+    data.id = newId('AT', db.auditionTrips);
+    data.createdAt = today();
+    db.auditionTrips.push(data);
+    toast('Audition trip added');
+  }
+  saveDB(); closeModal(); render();
+}
+
 
 // ── Non-travel income pages (Credit Card Consulting / Referrals) ─────────
 // Non-travel income records are still stored as plain trip records (they
@@ -23763,9 +24980,18 @@ function renderPlanner(){
   // exactly the "duplicated logic drifts apart" bug already hit a couple
   // of times elsewhere in this app (e.g. the Email tab's client sort).
   function supplierNameForTask(t){
-    if(taskClientId(t) || !t.vendorId) return '';
-    var sup = db.vendors.find(function(v){return v.id===t.vendorId;});
-    return sup ? sup.name : '';
+    // The task's own Linked Supplier wins, client-linked or not.
+    if(t.vendorId){
+      var sup = db.vendors.find(function(v){return v.id===t.vendorId;});
+      if(sup) return sup.name;
+    }
+    // Otherwise fall back to the linked trip's supplier (e.g. the cruise line
+    // matched when a Book a Trip form imported), client-linked or not. The
+    // importer stores it on the trip but never on the task itself.
+    var trip = t.tripId ? db.trips.find(function(x){return x.id===t.tripId;}) : null;
+    if(!trip) return '';
+    var tripSup = trip.supplierId ? db.vendors.find(function(v){return v.id===trip.supplierId;}) : null;
+    return tripSup ? tripSup.name : (trip.supplierName||'');
   }
   function phoneForTask(t){
     var info = taskContactInfo(t);
@@ -23919,16 +25145,7 @@ function renderPlanner(){
       // comma-joined so the mailto link reaches all of them), rather than
       // showing blank for a task that's clearly linked.
       var displayEmail = info.email || (t.email || linkedClientEmailsStr(t.clientId, t.clientIds));
-      // Only shown when no client is linked — a task that's about a client
-      // (even one that also happens to have a Linked Supplier set) reads
-      // that supplier from the Type badge/Phone/Email columns already via
-      // taskContactInfo, so repeating it here too would just be noise on
-      // the far more common client-linked row.
-      var supplierName = '';
-      if(!cid && t.vendorId){
-        var sup = db.vendors.find(function(v){return v.id===t.vendorId;});
-        supplierName = sup ? sup.name : '';
-      }
+      var supplierName = supplierNameForTask(t);
       return '<tr data-task-id="'+t.id+'">'+
         '<td style="width:32px"><input type="checkbox" class="task-done-cb" data-id="'+t.id+'" '+(t.done?'checked':'')+' style="width:15px;height:15px"></td>'+
         '<td>'+clientLinksHtml(t)+'</td>'+
@@ -26468,7 +27685,8 @@ function renderAnalytics(){
         (jetpackSubConfigured
           ? '<span style="color:#166534">&#9989; Connected</span> &nbsp; <button class="cancel-btn" id="jetpack-sub-change">Change</button> <button class="cancel-btn" id="jetpack-sub-disconnect">Disconnect</button>'
           : '<button class="add-btn" id="jetpack-sub-setup">Set Up Auto-Subscribe</button>')+
-        '<div style="color:#888;margin-top:6px">Requires a small snippet installed on the WordPress site (see wordpress-snippets/jetpack-subscribe-endpoint.php) since Jetpack has no public API for adding subscribers. Clients checked "Subscriber" get pushed here automatically — they still get Jetpack\'s own confirmation email before it counts as active.</div>'+
+        (jetpackSubConfigured ? '' :
+          '<div style="color:#888;margin-top:6px">Requires a small snippet installed on the WordPress site (see wordpress-snippets/jetpack-subscribe-endpoint.php) since Jetpack has no public API for adding subscribers. Clients checked "Subscriber" get pushed here automatically — they still get Jetpack\'s own confirmation email before it counts as active.</div>')+
       '</div>'+
       (db.jetpackRemovalQueue.length ? (
         '<div style="margin-top:12px;padding-top:12px;border-top:1px solid #f0f0f0;font-size:12px">'+
@@ -28351,6 +29569,7 @@ function bindClick(id, handler){
   bindClick('nb-clients', function(){go('clients');closeMobileNav();});
   bindClick('nb-corporate', function(){go('corporate');closeMobileNav();});
   bindClick('nb-trips', function(){go('trips');closeMobileNav();});
+  bindClick('nb-audition-trips', function(){go('audition-trips');closeMobileNav();});
   bindClick('nb-groups', function(){go('groups');closeMobileNav();});
   bindClick('nb-reports', function(){go('reports');closeMobileNav();});
   bindClick('nb-calendar', function(){go('calendar');closeMobileNav();});
@@ -28366,6 +29585,7 @@ function bindClick(id, handler){
   bindClick('nb-referrals', function(){go('referrals');closeMobileNav();});
   bindClick('nb-payments', function(){go('payments');closeMobileNav();});
   bindClick('outlook-btn', syncOutlook);
+  bindClick('btn-copy-outlook-contacts', copyExistingClientsToOutlookContacts);
   bindClick('btn-sync-texts', syncTexts);
   // Passing driveBackup directly used to hand it the click Event object as
   // its `silent` parameter — always truthy, so every real click silently
@@ -28380,6 +29600,7 @@ function bindClick(id, handler){
   bindClick('btn-reset-clean-folder', chooseCleanFileSaveFolder);
   bindClick('btn-clients-csv', function(){exportCSV('clients');});
   bindClick('btn-trips-csv', function(){exportCSV('trips');});
+  bindClick('btn-gads-conversions-csv', exportGoogleAdsConversions);
   bindClick('btn-backup', exportJSON);
   bindClick('btn-restore', importJSON);
   bindClick('btn-log-mailchimp', openLogMailchimpModal);
@@ -28755,16 +29976,18 @@ async function closeApp(){
 // maps straight onto an existing CRM action. Every mutating tool calls
 // snapshot() first, so any assistant-made change is undoable with the same
 // Undo button as everything else in the app.
-const ASSISTANT_SYSTEM_PROMPT = 'You are the in-app assistant for a travel agency CRM. Help the user look up and update their own clients, trips, groups, marketing plan, vendors, referral credits, bookmarks, and follow-up tasks, and answer questions about blog/website traffic, Facebook Ads performance, and Mailchimp email marketing performance, using only the provided tools. Always resolve a client by name to a clientId with find_clients before acting on them — if more than one client matches, ask which one rather than guessing. Same idea for a marketing plan item (find_marketing_plan_items) or a trip (find_trips) — always find its id before calling update_trip or update_marketing_plan_item, rather than guessing one, and if more than one trip matches ask which before changing anything. When asked to add something to the marketing plan/calendar (a blog post, social post, email, ad, or sales task) without every field spelled out, use sensible defaults instead of asking for each one — channel matching the kind of content described, target group \'General/All Clients\' unless a specific audience was mentioned, status \'Planned\', and today\'s date if no date was given. For any traffic, blog, or ad-performance question, call get_analytics_summary — if a source comes back connected:false, tell the user that integration isn\'t connected rather than saying you can\'t access it. For any email marketing question (subscribers, unsubscribes, campaign opens/clicks), call get_mailchimp_summary or find_mailchimp_campaigns — same connected:false handling if no Mailchimp audience is chosen yet. Be concise. After taking an action, briefly confirm what you did.';
+const ASSISTANT_SYSTEM_PROMPT = 'You are the in-app assistant for a travel agency CRM. Help the user look up and update their own clients, trips, groups, marketing plan, vendors, referral credits, bookmarks, and follow-up tasks, and answer questions about blog/website traffic, Facebook Ads performance, and Mailchimp email marketing performance, using only the provided tools. Always resolve a client by name to a clientId with find_clients before acting on them — if more than one client matches, ask which one rather than guessing. For "how many trips by state" questions use count_trips_by_state (it groups by the client\'s State field and already includes every trip — do not try to tally with find_trips, which is capped at 15 rows). Same idea for a marketing plan item (find_marketing_plan_items) or a trip (find_trips) — always find its id before calling update_trip or update_marketing_plan_item, rather than guessing one, and if more than one trip matches ask which before changing anything. When asked to add something to the marketing plan/calendar (a blog post, social post, email, ad, or sales task) without every field spelled out, use sensible defaults instead of asking for each one — channel matching the kind of content described, target group \'General/All Clients\' unless a specific audience was mentioned, status \'Planned\', and today\'s date if no date was given. For any traffic, blog, or ad-performance question, call get_analytics_summary — if a source comes back connected:false, tell the user that integration isn\'t connected rather than saying you can\'t access it. For any email marketing question (subscribers, unsubscribes, campaign opens/clicks), call get_mailchimp_summary or find_mailchimp_campaigns — same connected:false handling if no Mailchimp audience is chosen yet. Be concise. After taking an action, briefly confirm what you did.';
 
 const ASSISTANT_TOOLS = [
   {
     name: 'find_clients',
-    description: 'Search clients by name or email substring (case-insensitive). Returns up to 10 matches with id, name, email, phone. Use this first to resolve which client the user means before adding a note, creating a task, or looking up trips for them.',
+    description: 'Search clients by name or email substring (case-insensitive), and/or by the state in their address. Returns up to 25 matches with id, name, email, phone, state (as entered on the client record; blank if none on file), plus totalMatches. Use this first to resolve which client the user means before adding a note, creating a task, or looking up trips for them, and to answer questions like "which clients are in New Jersey?".',
     input_schema: {
       type: 'object',
-      properties: { query: { type: 'string', description: 'Name or email substring to search for' } },
-      required: ['query']
+      properties: {
+        query: { type: 'string', description: 'Name or email substring to search for. Optional — omit to list by state only.' },
+        state: { type: 'string', description: 'Only clients whose state matches — a US state name or 2-letter abbreviation (e.g. "NJ" or "New Jersey"; both match either spelling on the record).' }
+      }
     }
   },
   {
@@ -28776,6 +29999,20 @@ const ASSISTANT_TOOLS = [
         clientId: { type: 'string', description: 'Only trips linked to this client id (primary or additional)' },
         destination: { type: 'string', description: 'Substring match against destination' },
         status: { type: 'string', enum: STATUSES },
+        departAfter: { type: 'string', description: 'YYYY-MM-DD, inclusive' },
+        departBefore: { type: 'string', description: 'YYYY-MM-DD, inclusive' }
+      }
+    }
+  },
+  {
+    name: 'count_trips_by_state',
+    description: 'Counts trips grouped by the state in the booking client\'s address. Each set of Linked Trips (a multi-leg vacation) counts as ONE trip, matching the Trips page. State comes from the State field on the client record; trips whose client has no state on file are grouped as "(no state)". Returns one row per state with the trip count, a breakdown by status, and total value, sorted by most trips, plus totalTrips. Filters are optional and combine (AND): pass state to get one state only, or status / destination / departAfter / departBefore to narrow which trips are counted. Cancelled trips are included unless you filter them out — if the user wants real bookings, say so or subtract the Cancelled count from byStatus. Use this for any "how many trips by state" or "trips from New Jersey clients" question.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        state: { type: 'string', description: 'Only this state — a US state name or 2-letter abbreviation (e.g. "NJ" or "New Jersey").' },
+        status: { type: 'string', enum: STATUSES },
+        destination: { type: 'string', description: 'Substring match against destination' },
         departAfter: { type: 'string', description: 'YYYY-MM-DD, inclusive' },
         departBefore: { type: 'string', description: 'YYYY-MM-DD, inclusive' }
       }
@@ -29069,6 +30306,15 @@ const ASSISTANT_TOOLS = [
 // plain-object result (sent back to Claude as the tool_result). Never lets
 // the model run its own code — this is the fixed, reviewable surface of
 // what the assistant is allowed to do.
+// The client "State" field is free text, so a record may hold "NJ", "nj" or
+// "New Jersey". Normalise either spelling to the 2-letter code so the
+// assistant's state filter matches them all; anything unrecognised (e.g. a
+// non-US province) falls back to its trimmed, upper-cased text.
+const ASSISTANT_STATE_NAMES = {'ALABAMA':'AL','ALASKA':'AK','ARIZONA':'AZ','ARKANSAS':'AR','CALIFORNIA':'CA','COLORADO':'CO','CONNECTICUT':'CT','DELAWARE':'DE','DISTRICT OF COLUMBIA':'DC','FLORIDA':'FL','GEORGIA':'GA','HAWAII':'HI','IDAHO':'ID','ILLINOIS':'IL','INDIANA':'IN','IOWA':'IA','KANSAS':'KS','KENTUCKY':'KY','LOUISIANA':'LA','MAINE':'ME','MARYLAND':'MD','MASSACHUSETTS':'MA','MICHIGAN':'MI','MINNESOTA':'MN','MISSISSIPPI':'MS','MISSOURI':'MO','MONTANA':'MT','NEBRASKA':'NE','NEVADA':'NV','NEW HAMPSHIRE':'NH','NEW JERSEY':'NJ','NEW MEXICO':'NM','NEW YORK':'NY','NORTH CAROLINA':'NC','NORTH DAKOTA':'ND','OHIO':'OH','OKLAHOMA':'OK','OREGON':'OR','PENNSYLVANIA':'PA','RHODE ISLAND':'RI','SOUTH CAROLINA':'SC','SOUTH DAKOTA':'SD','TENNESSEE':'TN','TEXAS':'TX','UTAH':'UT','VERMONT':'VT','VIRGINIA':'VA','WASHINGTON':'WA','WEST VIRGINIA':'WV','WISCONSIN':'WI','WYOMING':'WY','PUERTO RICO':'PR'};
+function assistantStateKey(s){
+  var k = String(s||'').replace(/\./g,'').replace(/\s+/g,' ').trim().toUpperCase();
+  return ASSISTANT_STATE_NAMES[k] || k;
+}
 async function runAssistantTool(name, input){
   input = input || {};
   if(name === 'get_analytics_summary'){
@@ -29104,10 +30350,13 @@ async function runAssistantTool(name, input){
   }
   if(name === 'find_clients'){
     var q = (input.query||'').toLowerCase();
-    var matches = db.clients.filter(function(c){
+    var stateWanted = assistantStateKey(input.state);
+    var allMatches = db.clients.filter(function(c){
+      if(stateWanted && assistantStateKey(c.state)!==stateWanted) return false;
       return (c.name||'').toLowerCase().indexOf(q)!==-1 || (c.email||'').toLowerCase().indexOf(q)!==-1;
-    }).slice(0,10).map(function(c){ return {id:c.id, name:c.name, email:c.email, phone:c.phone}; });
-    return {clients: matches};
+    });
+    var matches = allMatches.slice(0,25).map(function(c){ return {id:c.id, name:c.name, email:c.email, phone:c.phone, state:c.state||''}; });
+    return {clients: matches, totalMatches: allMatches.length};
   }
   if(name === 'find_trips'){
     var results = db.trips.filter(function(t){
@@ -29121,6 +30370,46 @@ async function runAssistantTool(name, input){
       return {id:t.id, client:t.clientName, destination:t.destination, departDate:t.departDate, returnDate:t.returnDate, status:t.status, totalValue:t.totalValue};
     });
     return {trips: results};
+  }
+  if(name === 'count_trips_by_state'){
+    var cbsWanted = assistantStateKey(input.state);
+    var cbsClients = {};
+    db.clients.forEach(function(c){ cbsClients[c.id] = c; });
+    var cbsLinkGroups = tripLinkGroups();
+    // Linked Trips (a multi-leg vacation) count as ONE trip, same as the
+    // Trips page's collapsed summary line — so bucket every matching trip by
+    // its link group first, then count each group once.
+    var cbsGroups = {}, cbsOrder = [];
+    db.trips.forEach(function(t){
+      if(input.status && t.status!==input.status) return;
+      if(input.destination && (t.destination||'').toLowerCase().indexOf(input.destination.toLowerCase())===-1) return;
+      if(input.departAfter && !((t.departDate||'')>=input.departAfter)) return;
+      if(input.departBefore && !((t.departDate||'')<=input.departBefore)) return;
+      var grp = cbsLinkGroups[t.id] || [t];
+      var gk = grp.map(function(m){return m.id;}).sort()[0];
+      if(!cbsGroups[gk]){ cbsGroups[gk] = []; cbsOrder.push(gk); }
+      cbsGroups[gk].push(t);
+    });
+    var cbsRows = {}, cbsTotal = 0, cbsRecords = 0;
+    cbsOrder.forEach(function(gk){
+      var members = cbsGroups[gk].slice().sort(function(a,b){ return (a.departDate||'').localeCompare(b.departDate||'') || String(a.id).localeCompare(String(b.id)); });
+      // the group's state = the first member (by depart date) whose client has a state on file
+      var key = '';
+      for(var i=0;i<members.length && !key;i++){
+        var cl = cbsClients[members[i].clientId];
+        key = cl ? assistantStateKey(cl.state) : '';
+      }
+      if(cbsWanted && key!==cbsWanted) return;
+      var label = key || '(no state)';
+      var row = cbsRows[label] || (cbsRows[label] = {state:label, trips:0, byStatus:{}, totalValue:0});
+      row.trips++; cbsTotal++; cbsRecords += members.length;
+      var st = members[0].status || '(no status)';
+      row.byStatus[st] = (row.byStatus[st]||0) + 1;
+      members.forEach(function(m){ row.totalValue += (Number(m.totalValue)||0); });
+    });
+    var cbsList = Object.keys(cbsRows).map(function(k){ return cbsRows[k]; }).sort(function(a,b){ return b.trips-a.trips || a.state.localeCompare(b.state); });
+    cbsList.forEach(function(r){ r.totalValue = Math.round(r.totalValue*100)/100; });
+    return {states: cbsList, totalTrips: cbsTotal, underlyingTripRecords: cbsRecords, note: 'Linked Trips (multi-leg vacations) are counted as one trip. Grouped by the client\'s State field; trips whose client has no state are under "(no state)". byStatus uses each linked trip\'s earliest leg.'};
   }
   if(name === 'add_client_note'){
     var client = db.clients.find(function(c){return c.id===input.clientId;});
@@ -29368,8 +30657,9 @@ function assistantMsgBubble(kind, text){
 function describeToolResult(name, input, result){
   if(result && result.error) return '✗ '+result.error;
   if(result && result.message) return '✓ '+result.message;
-  if(name==='find_clients') return 'Found '+((result.clients||[]).length)+' client(s) for "'+(input.query||'')+'"';
+  if(name==='find_clients') return 'Found '+(result.totalMatches!=null?result.totalMatches:(result.clients||[]).length)+' client(s)'+(input.query?' for "'+input.query+'"':'')+(input.state?' in '+input.state:'');
   if(name==='find_trips') return 'Found '+((result.trips||[]).length)+' trip(s)';
+  if(name==='count_trips_by_state') return 'Counted '+(result.totalTrips||0)+' trip(s) across '+((result.states||[]).length)+' state group(s)';
   if(name==='find_marketing_plan_items') return 'Found '+((result.items||[]).length)+' marketing plan item(s)';
   if(name==='find_vendors') return 'Found '+((result.vendors||[]).length)+' vendor(s) for "'+(input.query||'')+'"';
   if(name==='find_bookmarks') return 'Found '+((result.bookmarks||[]).length)+' bookmark(s)';

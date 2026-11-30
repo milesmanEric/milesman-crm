@@ -1,0 +1,346 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Miles Man — Audition Travel Request Form</title>
+<style>
+  :root{--ink:#14213d;--muted:#5b6478;--line:#d9dee8;--bg:#f5f7fb;--card:#fff;--accent:#1f4fd8;--accent-ink:#fff;--warn:#8a5a00;--warnbg:#fff6df;--ok:#0f6b3f}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+  main{max-width:760px;margin:0 auto;padding:20px 16px 60px}
+  header h1{font-size:1.5rem;margin:0 0 4px}
+  header p{margin:0;color:var(--muted)}
+  .brand{font-size:.8rem;letter-spacing:.12em;text-transform:uppercase;color:var(--accent);font-weight:700;margin-bottom:6px}
+  section{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;margin-top:16px}
+  h2{font-size:1.05rem;margin:0 0 12px}
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+  @media (max-width:560px){.grid{grid-template-columns:1fr}}
+  label{display:block;font-size:.85rem;font-weight:600;margin-bottom:4px}
+  input,select,textarea{width:100%;padding:10px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);font:inherit}
+  input:focus,select:focus,textarea:focus,button:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+  .row{border:1px solid var(--line);border-radius:10px;padding:12px;margin-bottom:12px}
+  .rowhead{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
+  .rowhead strong{font-size:.9rem}
+  .field{margin-bottom:10px}
+  .hint{font-size:.8rem;color:var(--muted);margin-top:4px}
+  .note{font-size:.8rem;color:var(--warn);background:var(--warnbg);border-radius:6px;padding:6px 8px;margin-top:6px}
+  button{font:inherit;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:10px 14px;cursor:pointer}
+  button.primary{background:var(--accent);color:var(--accent-ink);border-color:var(--accent);font-weight:700;width:100%;padding:13px;margin-top:16px}
+  button.link{border:0;background:none;color:var(--accent);padding:4px;font-size:.85rem}
+  .err{color:#c62828;font-size:.85rem;margin-top:8px}
+  pre{white-space:pre-wrap;word-break:break-word;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:12px;font-size:.85rem;margin:10px 0}
+  .actions{display:flex;gap:8px;flex-wrap:wrap}
+  .okmsg{color:var(--ok);font-weight:600;font-size:.9rem}
+  [hidden]{display:none!important}
+  .pkg{display:flex;gap:10px;align-items:flex-start;border:1px solid var(--line);border-radius:10px;padding:12px;margin-bottom:10px;cursor:pointer;font-weight:400;font-size:1rem}
+  .pkg input{width:auto;margin-top:4px}
+  .pkg:has(input:checked){border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
+  .pkg b{display:block}
+  .pkg span{color:var(--muted);font-size:.85rem}
+  .pkg .price{display:block;color:var(--accent);font-weight:600;margin:2px 0}
+  .pkg .desc{display:block}
+  #ok-msg{display:none;background:#d1fae5;color:#065f46;border:1px solid #6ee7b7;border-radius:10px;padding:16px;text-align:center;font-size:15px;font-weight:600;margin-top:16px}
+  footer{color:var(--muted);font-size:.78rem;margin-top:18px}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <div class="brand">Miles Man · Audition Travel Desk</div>
+  <h1>Audition Travel Intake</h1>
+  <p>Tell us where and when you're auditioning. Add a row for every school.</p>
+</header>
+
+<div id="ok-msg">Thanks! Your audition travel request has been sent — Miles Man will be in touch within 48 hours.</div>
+
+<form id="f" action="https://submit-form.com/RNAvoYurV" method="POST" novalidate>
+<input type="hidden" name="_subject" value="New Audition Travel Request — Miles Man website">
+<input type="text" name="_gotcha" style="display:none" tabindex="-1" autocomplete="off">
+<section>
+  <h2>Traveler</h2>
+  <div class="grid">
+    <div><label for="student">Student name *</label><input id="student" autocomplete="name" required></div>
+    <div><label for="parent">Parent / guardian name *</label><input id="parent" autocomplete="name" required></div>
+    <div><label for="email">Email *</label><input id="email" type="email" autocomplete="email" required></div>
+    <div><label for="phone">Mobile phone *</label><input id="phone" type="tel" autocomplete="tel" required></div>
+    <div><label for="airport">Home airport or city</label><input id="airport" placeholder="e.g. EWR or Newark, NJ"></div>
+    <div><label for="pax">Number of travelers</label>
+      <select id="pax"><option>1</option><option selected>2</option><option>3</option><option>4</option><option>5+</option></select></div>
+  </div>
+</section>
+
+<section>
+  <h2>Audition prep</h2>
+  <label for="prep">Did you work with a college audition prep company?</label>
+  <select id="prep">
+    <option value="">Select one…</option>
+    <optgroup label="Yes — we worked with">
+      <option>My College Audition (MCA)</option>
+      <option>Musical Theater College Auditions (MTCA)</option>
+      <option>College Audition Coach (Mary Anna Dennard)</option>
+      <option>ArtsBridge</option>
+      <option>Broadway Artists Alliance (BAA) College Audition Prep</option>
+      <option>The College Audition Edge</option>
+      <option>The College Audition Conservatory</option>
+      <option>NYC College Audition Coach</option>
+      <option>A private voice / acting coach or local studio</option>
+      <option value="__other">Another company (I'll type it)</option>
+    </optgroup>
+    <optgroup label="No">
+      <option>No, we didn't use a prep company</option>
+    </optgroup>
+  </select>
+  <input id="prepOther" placeholder="Prep company or coach name" aria-label="Prep company or coach name" hidden style="margin-top:8px">
+</section>
+
+<section>
+  <h2>Schools &amp; audition dates</h2>
+  <div id="rows"></div>
+  <button type="button" id="add">+ Add another school</button>
+</section>
+
+<section>
+  <h2>Package</h2>
+  <p class="hint" style="margin-top:-6px">Which Miles Man package are you interested in?</p>
+  <label class="pkg"><input type="radio" name="pkg" value="Full Season Concierge"><div><b>Full Season Concierge</b><span class="price">$1,295 per student, per season</span><span class="desc">Travel planning and booking for: up to 2 Unifieds or multi-school events, 5 campus audition trips and 1 accepted-student or revisit trip for the student plus 1 guest: flights or a drive plan, hotels near each venue and campus, airport transfers, rental car or car service, full itineraries that group nearby schools when possible, and live text support all season. $195 per additional trip; $195 per additional traveler.</span></div></label>
+  <label class="pkg"><input type="radio" name="pkg" value="Unifieds Trip"><div><b>Unifieds Trip</b><span class="price">$295 per trip</span><span class="desc">Travel planning and booking for: one Unifieds or multi-school event (MARCAS, CAP, Moonifieds and more) for the student plus 1 guest: flights or a drive plan, a hotel within walking distance of the venue when possible, airport transfers, rental car or car service, a full itinerary built around your audition slots, and live text support during travel. $195 per additional traveler.</span></div></label>
+  <label class="pkg"><input type="radio" name="pkg" value="Campus Audition Trip"><div><b>Campus Audition Trip</b><span class="price">$175 per trip · $125 each for 3+</span><span class="desc">Travel planning and booking for: one on-campus audition or revisit day for the student plus 1 guest: flights or a drive plan, a hotel near campus, airport transfers, rental car or car service, a full itinerary built around your audition slots, and live text support during travel. $195 per additional traveler.</span></div></label>
+  <label class="pkg"><input type="radio" name="pkg" value="Prep Trip"><div><b>Prep Trip</b><span class="price">$150 per trip</span><span class="desc">Travel planning and booking for: an organized prep event run by a college audition prep company, for the student plus 1 guest: flights or a drive plan, a hotel near the event, airport transfers, rental car or car service, a full itinerary, and live text support during travel. $195 per additional traveler. Credited toward Full Season Concierge if you upgrade within 60 days.</span></div></label>
+  <label class="pkg"><input type="radio" name="pkg" value="Not sure yet — help me choose"><div><b>Not sure yet — help me choose</b><span>We'll recommend a package after the intake call.</span></div></label>
+  <label class="pkg"><input type="checkbox" id="points"><div><b>Add-on: book with our points and miles</b><span class="desc">Use your airline, hotel or credit card points for flights and hotels. Award bookings are charged at Miles Man's standard award booking fees.</span></div></label>
+  <p class="hint">Planning fees are separate from the cost of flights, hotels and other travel.</p>
+  <div class="err" id="err" hidden></div>
+  <button class="primary" type="submit" id="submit-btn">Send my request</button>
+</section>
+</form>
+
+<footer>Miles Man · themilesman.com · Unifieds dates from unifiedauditions.com; school dates from each program's admissions page.</footer>
+</main>
+
+<script>
+// ---------- Schools (by state) ----------
+const RAW = `AL:Auburn University|Samford University|University of Alabama|University of Alabama at Birmingham|University of Mobile|University of Montevallo|University of South Alabama
+AZ:Arizona State University|University of Arizona
+AR:Arkansas State University|John Brown University|Ouachita Baptist University|Southern Arkansas University
+CA:AMDA College of the Performing Arts (Los Angeles)|Azusa Pacific University|Biola University|California State University, Chico|California State University, East Bay|California State University, Fullerton|California State University, Northridge|California State University, San Bernardino|Concordia University Irvine|Pepperdine University|San Diego State University|San Francisco State University|San José State University|Santa Clara University|University of California, Irvine|University of California, Los Angeles (UCLA)|University of Redlands|University of Southern California (USC)|University of the Pacific|Vanguard University
+CO:Colorado Mesa University|Colorado State University|Fort Lewis College|Metropolitan State University of Denver|University of Colorado Boulder|University of Northern Colorado
+CT:Norwalk Conservatory of the Arts|Sacred Heart University|University of Hartford (The Hartt School)|Western Connecticut State University
+DC:American University|Catholic University of America|Howard University
+FL:Eckerd College|Flagler College|Florida Atlantic University|Florida International University|Florida Southern College|Florida State University|Jacksonville University|Lynn University|New World School of the Arts|Nova Southeastern University|Palm Beach Atlantic University|Rollins College|University of Central Florida|University of Florida|University of Miami|University of Tampa|University of West Florida
+GA:Berry College|Brenau University|Columbus State University|Kennesaw State University|LaGrange College|Piedmont University|Reinhardt University|Shorter University|University of West Georgia|Valdosta State University|Young Harris College
+HI:University of Hawaiʻi at Mānoa
+ID:Northwest Nazarene University|University of Idaho
+IL:Columbia College Chicago|Eastern Illinois University|Illinois State University|Illinois Wesleyan University|Loyola University Chicago|Millikin University|Monmouth College|North Central College|Northwestern University|Rockford University|Roosevelt University (CCPA)|Southern Illinois University Carbondale|Western Illinois University
+IN:Anderson University (IN)|Ball State University|Bethel University (IN)|Butler University|DePauw University|Indiana University Bloomington|Indiana University South Bend|Purdue University Fort Wayne|Saint Mary's College (IN)|Taylor University|University of Notre Dame|Valparaiso University
+IA:Central College|Coe College|Drake University|Iowa State University|University of Iowa|Waldorf University
+KS:Fort Hays State University|Kansas State University|University of Kansas|Washburn University|Wichita State University
+KY:Eastern Kentucky University|Murray State University|Northern Kentucky University|University of Kentucky|Western Kentucky University
+LA:Northwestern State University of Louisiana|Tulane University
+ME:Colby College|University of Southern Maine
+MD:Bowie State University|Frostburg State University|McDaniel College
+MA:Boston Conservatory at Berklee|Boston University|Brandeis University|Dean College|Emerson College|Suffolk University
+MI:Central Michigan University|Eastern Michigan University|Michigan State University|Oakland University|Saginaw Valley State University|University of Michigan|Wayne State University|Western Michigan University
+MN:Augsburg University|Minnesota State University, Mankato|St. Olaf College|University of Minnesota Duluth|University of Northwestern – St. Paul
+MS:Belhaven University|Mississippi College|University of Mississippi (Ole Miss)
+MO:College of the Ozarks|Culver-Stockton College|Lindenwood University|Missouri Baptist University|Missouri Southern State University|Missouri State University|Southeast Missouri State University|Stephens College|Truman State University|University of Central Missouri|Webster University
+MT:University of Montana
+NE:Creighton University|Hastings College|Nebraska Wesleyan University|University of Nebraska at Kearney|University of Nebraska Omaha
+NV:University of Nevada, Reno
+NH:Plymouth State University|University of New Hampshire
+NJ:Centenary University|Drew University|Fairleigh Dickinson University|Monmouth University|Montclair State University|Princeton University|Rider University|Rowan University|Rutgers University–Camden|Seton Hall University
+NM:New Mexico Highlands University|New Mexico State University
+NY:AMDA (New York)|Binghamton University (SUNY)|Circle in the Square Theatre School|City College of New York (CUNY)|Five Towns College|Hartwick College|Hofstra University|Institute for American Musical Theatre|Ithaca College|Long Island University Post|Manhattan School of Music|Manhattanville University|Marymount Manhattan College|Molloy University / CAP21|Nazareth University|New York Film Academy|New York University – Steinhardt|New York University – Tisch|Niagara University|Pace University|Russell Sage College|SUNY Brockport|SUNY Cortland|SUNY Fredonia|SUNY Geneseo|SUNY Oswego|SUNY Potsdam|Syracuse University|The New School|University at Albany (SUNY)|University at Buffalo (SUNY)|Wagner College
+NC:Barton College|Catawba College|Duke University|East Carolina University|Elon University|Greensboro College|High Point University|Lees-McRae College|Mars Hill University|University of North Carolina at Chapel Hill|University of North Carolina at Charlotte|University of North Carolina at Greensboro|University of North Carolina Wilmington|Western Carolina University|William Peace University
+ND:North Dakota State University|University of North Dakota
+OH:Baldwin Wallace University|Bowling Green State University|Denison University|Heidelberg University|Kent State University|Marietta College|Miami University (OH)|Muskingum University|Oberlin College & Conservatory|Ohio Northern University|Ohio University|Otterbein University|Shawnee State University|University of Cincinnati (CCM)|University of Mount Union|Wright State University|Xavier University|Youngstown State University
+OK:East Central University|Oklahoma City University|Oklahoma State University|Southeastern Oklahoma State University|University of Central Oklahoma|University of Oklahoma|University of Tulsa
+OR:Linfield University|Southern Oregon University
+PA:Arcadia University|Carnegie Mellon University|DeSales University|East Stroudsburg University|Eastern University|Indiana University of Pennsylvania|Kutztown University|Lycoming College|Marywood University|Messiah University|Muhlenberg College|Penn State University|PennWest University|Point Park University|Saint Joseph's University|Seton Hill University|Slippery Rock University|Temple University|West Chester University|Wilkes University|York College of Pennsylvania
+RI:Rhode Island College|University of Rhode Island
+SC:Anderson University (SC)|Coastal Carolina University|Coker University|Converse University|Newberry College|North Greenville University|University of South Carolina|Winthrop University
+SD:University of South Dakota
+TN:Austin Peay State University|Belmont University|East Tennessee State University|Lipscomb University|Middle Tennessee State University|Tennessee Tech University|University of Memphis
+TX:Abilene Christian University|Baylor University|East Texas Baptist University|KD Conservatory|Midwestern State University|Sam Houston State University|Southern Methodist University (SMU)|St. Edward's University|Stephen F. Austin State University|Tarleton State University|Texas Christian University (TCU)|Texas State University|Texas Tech University|Texas Wesleyan University|Texas Woman's University|University of Texas at Arlington|University of Texas at El Paso|West Texas A&M University
+UT:Brigham Young University|Southern Utah University|University of Utah|Utah State University|Utah Valley University|Weber State University|Westminster University (UT)
+VT:University of Vermont
+VA:Christopher Newport University|Eastern Mennonite University|Emory & Henry University|George Mason University|Hollins University|James Madison University|Liberty University|Longwood University|Randolph College|Shenandoah University (Conservatory)|Sweet Briar College|University of Mary Washington|Virginia Commonwealth University
+WA:Central Washington University|Cornish College of the Arts|Pacific Lutheran University|Western Washington University
+WV:Marshall University|West Virginia University|West Virginia Wesleyan College
+WI:Carthage College|Edgewood College|University of Wisconsin–Eau Claire|University of Wisconsin–Stevens Point|Viterbo University
+WY:University of Wyoming`;
+
+const SCHOOLS = [];
+RAW.split("\n").forEach(line => {
+  const i = line.indexOf(":"), st = line.slice(0, i);
+  line.slice(i + 1).split("|").forEach(n => SCHOOLS.push({ name: n, st }));
+});
+SCHOOLS.sort((a, b) => a.name.localeCompare(b.name));
+
+// ---------- Audition locations (one option per day) ----------
+// value = label shown/sent; d = ISO date that auto-fills the date box
+const LOCATIONS = [
+  { g: "New York Unifieds · Pearl Studios, 500 8th Ave, New York, NY", days: [["2027-01-23","Sat, Jan 23, 2027"],["2027-01-24","Sun, Jan 24, 2027"]], short: "New York Unifieds" },
+  { g: "Chicago Unifieds · Palmer House Hilton, 17 E Monroe St, Chicago, IL", days: [["2027-02-01","Mon, Feb 1, 2027"],["2027-02-02","Tue, Feb 2, 2027"],["2027-02-03","Wed, Feb 3, 2027"],["2027-02-04","Thu, Feb 4, 2027"]], short: "Chicago Unifieds" },
+  { g: "Los Angeles Unifieds · Hilton Anaheim, 777 W Convention Way, Anaheim, CA", days: [["2027-02-06","Sat, Feb 6, 2027"],["2027-02-07","Sun, Feb 7, 2027"]], short: "Los Angeles Unifieds" },
+  { g: "Moonifieds (College Audition Coach) · Dallas, TX", days: [["2026-11-19","Thu, Nov 19, 2026"],["2026-11-20","Fri, Nov 20, 2026"],["2026-11-21","Sat, Nov 21, 2026"],["2026-11-22","Sun, Nov 22, 2026"]], short: "Moonifieds, Dallas" },
+  { g: "Western NY Unified Auditions · Shea's Rehearsal Halls, Buffalo, NY", days: [["2027-01-30","Sat, Jan 30, 2027"]], short: "Western NY Unifieds, Buffalo" },
+  { g: "MTCA (Musical Theatre Competitions of America) · Anaheim, CA", days: [["2027-02-04","Thu, Feb 4, 2027"],["2027-02-05","Fri, Feb 5, 2027"],["2027-02-06","Sat, Feb 6, 2027"],["2027-02-07","Sun, Feb 7, 2027"]], short: "MTCA, Anaheim" },
+  { g: "SETC Convention · Lexington, KY", days: [["2027-03-04","Thu, Mar 4, 2027"],["2027-03-05","Fri, Mar 5, 2027"],["2027-03-06","Sat, Mar 6, 2027"]], short: "SETC, Lexington" }
+];
+
+// ---------- UI ----------
+const $ = id => document.getElementById(id);
+const rows = $("rows");
+let rowId = 0;
+
+function el(tag, attrs, kids) {
+  const e = document.createElement(tag);
+  for (const k in (attrs || {})) { if (k === "text") e.textContent = attrs[k]; else e.setAttribute(k, attrs[k]); }
+  (kids || []).forEach(k => e.appendChild(k));
+  return e;
+}
+function opt(value, label) { const o = el("option", { value }); o.textContent = label; return o; }
+function group(label, items) { const g = el("optgroup", { label }); items.forEach(t => g.appendChild(opt(t, t))); return g; }
+
+function addRow() {
+  const id = ++rowId;
+  const school = el("select", { id: "s" + id, "aria-label": "College" });
+  school.appendChild(opt("", "Select a college…"));
+  SCHOOLS.forEach(s => school.appendChild(opt(s.name, s.name + " (" + s.st + ")")));
+  school.appendChild(opt("__other", "Other — not listed"));
+  const otherSchool = el("input", { placeholder: "School name", "aria-label": "Other school name", hidden: "" });
+  const loc = el("select", { id: "l" + id, "aria-label": "Audition location" });
+  loc.appendChild(opt("", "Select a location…"));
+  LOCATIONS.forEach(L => {
+    const g = el("optgroup", { label: L.g });
+    L.days.forEach(([iso, day]) => { const o = opt(L.short + " · " + day, L.short + " · " + day); o.dataset.date = iso; g.appendChild(o); });
+    loc.appendChild(g);
+  });
+  const og = el("optgroup", { label: "Other" });
+  og.appendChild(opt("On campus", "On campus"));
+  og.appendChild(opt("Virtual / Zoom", "Virtual / Zoom"));
+  og.appendChild(opt("__other", "Another location (I'll type it)"));
+  loc.appendChild(og);
+  const otherLoc = el("input", { placeholder: "Location (city, venue or event)", "aria-label": "Other audition location", hidden: "" });
+  const date = el("input", { type: "date", id: "d" + id, "aria-label": "Audition date" });
+  const time = el("input", { type: "time", id: "t" + id, "aria-label": "Audition time" });
+  const num = el("strong");
+  const rm = el("button", { type: "button", class: "link", text: "Remove" });
+  const row = el("div", { class: "row" }, [
+    el("div", { class: "rowhead" }, [num, rm]),
+    el("div", { class: "field" }, [el("label", { for: "s" + id, text: "College" }), school, otherSchool]),
+    el("div", { class: "field" }, [el("label", { for: "l" + id, text: "Audition location" }), loc, otherLoc, el("div", { class: "note", text: "Confirm that the school selected participates in the group audition event on the date you choose." })]),
+    el("div", { class: "grid" }, [
+      el("div", {}, [el("label", { for: "d" + id, text: "Audition date" }), date]),
+      el("div", {}, [el("label", { for: "t" + id, text: "Audition time" }), time])
+    ])
+  ]);
+  row._get = () => {
+    const sn = school.value === "__other" ? otherSchool.value.trim() : school.value;
+    const fmtD = v => { const [y, m, d] = v.split("-").map(Number); return new Date(y, m - 1, d).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", year: "numeric" }); };
+    const fmtT = v => { let [h, m] = v.split(":").map(Number); const ap = h >= 12 ? "PM" : "AM"; h = h % 12 || 12; return h + ":" + String(m).padStart(2, "0") + " " + ap; };
+    const lv = loc.value === "__other" ? (otherLoc.value.trim() || "Other (not named)") : loc.value;
+    return { school: sn, date: date.value ? fmtD(date.value) : "", time: time.value ? fmtT(time.value) : "", location: lv };
+  };
+  school.addEventListener("change", () => {
+    otherSchool.hidden = school.value !== "__other";
+    otherSchool.style.marginTop = "8px";
+  });
+  loc.addEventListener("change", () => {
+    otherLoc.hidden = loc.value !== "__other";
+    otherLoc.style.marginTop = "8px";
+    const iso = loc.selectedOptions[0] && loc.selectedOptions[0].dataset.date;
+    if (iso) date.value = iso;
+  });
+  rm.addEventListener("click", () => { row.remove(); if (!rows.children.length) addRow(); renumber(); });
+  rows.appendChild(row);
+  renumber();
+}
+function renumber() {
+  [...rows.children].forEach((r, i) => {
+    r.querySelector(".rowhead strong").textContent = "School " + (i + 1);
+    r.querySelector(".rowhead button").hidden = rows.children.length === 1;
+  });
+}
+
+$("prep").addEventListener("change", () => { $("prepOther").hidden = $("prep").value !== "__other"; });
+$("add").addEventListener("click", addRow);
+addRow();
+
+$("f").addEventListener("submit", e => {
+  e.preventDefault();
+  const err = $("err"); err.hidden = true;
+  const v = id => $(id).value.trim();
+  const picks = [...rows.children].map(r => r._get()).filter(p => p.school);
+  const problems = [];
+  if (!v("student")) problems.push("student name");
+  if (!v("parent")) problems.push("parent / guardian name");
+  if (!/^\S+@\S+\.\S+$/.test(v("email"))) problems.push("a valid email");
+  if (v("phone").replace(/\D/g, "").length < 10) problems.push("a mobile phone number");
+  if (!picks.length) problems.push("at least one school");
+  if (picks.some(p => !p.date)) problems.push("an audition date for each school");
+  if (problems.length) { err.textContent = "Please add " + problems.join(", ") + "."; err.hidden = false; return; }
+
+  const pkg = document.querySelector('input[name="pkg"]:checked');
+  const pv = $("prep").value;
+  const data = new URLSearchParams();
+  data.set("_subject", $("f").querySelector('[name="_subject"]').value);
+  data.set("_gotcha", $("f").querySelector('[name="_gotcha"]').value);
+  data.set("_replyto", v("email"));
+  data.set("Form", "Audition Travel Intake");
+  data.set("Student Name", v("student"));
+  data.set("Parent/Guardian Name", v("parent"));
+  data.set("Email", v("email"));
+  data.set("Phone", v("phone"));
+  data.set("Home Airport or City", v("airport"));
+  data.set("Number of Travelers", $("pax").value);
+  data.set("Audition Prep Company", pv === "__other" ? (v("prepOther") || "Other (not named)") : pv);
+  data.set("Package", pkg ? pkg.value : "");
+  data.set("Points and Miles Add-on", $("points").checked ? "Yes" : "");
+  data.set("Number of Schools", String(picks.length));
+  picks.forEach((p, n) => {
+    data.set("School " + (n + 1), p.school);
+    data.set("School " + (n + 1) + " - Audition Date", p.date);
+    data.set("School " + (n + 1) + " - Audition Time", p.time);
+    data.set("School " + (n + 1) + " - Audition Location", p.location);
+  });
+  // Same as the Book a Trip form: send only fields that have a value, so
+  // Formspark's notification email doesn't fill up with blank lines.
+  const KEEP = ["_gotcha", "_subject", "_replyto", "Student Name", "Parent/Guardian Name", "Email", "Phone", "Number of Travelers"];
+  [...new Set(data.keys())].forEach(k => { if (!KEEP.includes(k) && !(data.get(k) || "").trim()) data.delete(k); });
+
+  const btn = $("submit-btn"); btn.disabled = true; btn.textContent = "Sending…";
+  fetch($("f").action, { method: "POST", body: data, headers: { "Accept": "application/json" } })
+    .then(resp => {
+      if (!resp.ok) throw new Error("bad status");
+      $("f").hidden = true;
+      $("ok-msg").style.display = "block";
+      window.scrollTo({ top: 0, behavior: "smooth" });
+      if (window.parent !== window) window.parent.postMessage({ type: "milesman-intake-scroll-top" }, "*");
+    })
+    .catch(() => {
+      btn.disabled = false; btn.textContent = "Send my request";
+      err.textContent = "Something went wrong sending the form. Please try again, or call Miles Man at (908) 419-7700.";
+      err.hidden = false;
+    });
+});
+
+// Same as the Book a Trip form: when embedded in an <iframe> on
+// themilesman.com, report this page's height so the embedding page's
+// existing listener keeps the iframe sized to fit.
+if (window.parent !== window) {
+  let last = 0;
+  const reportHeight = () => {
+    const h = document.documentElement.scrollHeight;
+    if (h !== last) { last = h; window.parent.postMessage({ type: "milesman-intake-height", height: h }, "*"); }
+  };
+  if (window.ResizeObserver) new ResizeObserver(reportHeight).observe(document.documentElement);
+  new MutationObserver(reportHeight).observe(document.body, { childList: true, subtree: true, attributes: true });
+  window.addEventListener("resize", reportHeight);
+  setInterval(reportHeight, 1000);
+  reportHeight();
+}
+</script>
+</body>
+</html>

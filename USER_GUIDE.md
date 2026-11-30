@@ -11,6 +11,9 @@ The CRM tracks everything about your clients, their trips, your suppliers, and y
 Two things feed it automatically, with no action needed from you:
 - **Book a Trip form** submissions (from the website) become client + trip records.
 - **Contact Form** submissions (from the website) become client + lead records.
+- **College audition travel requests** (the audition intake form on the website) become a record on the **Audition Trips** tab: the parent/guardian is the Client Name, the student is linked from your client records, and every school gets its own row (school, audition date, audition time, city, state). A follow-up task is also created. Both people get the **Audition Client** box ticked on their client record (you can also tick or untick it yourself).
+
+**Audition Trips tab:** works like Trips, but each record lists the auditions row by row and the Booked Trip Details only offer Airline, Hotel, Car Service and Train. The tab shows a **Total Revenue** figure, adding up the **Revenue ($)** you enter on each audition trip. **How did you hear about us?** now also offers Facebook, Instagram, X, TikTok and College Audition Program (with a box to type which program). It's on the Book a Trip form, the client record, trip records and audition trip records. Use **+ Add Audition Trip** to enter one by hand, and pick the student from your client records. **Audition** is also available as a Trip Type on regular trips.
 
 Both are checked automatically every 5 minutes as long as the CRM tab is open and Outlook is connected (see [Connecting Outlook](#connecting-outlook) below).
 
@@ -222,6 +225,8 @@ If you've filled in a **Website** on a Supplier, it now shows on the card as a c
 
 **Revenue imports create a missing Supplier for you.** When you import a revenue report (either the "Clean & Import Revenue File"/"Import Revenue CSV" buttons or the automatic Outlook sync) and a row names a supplier that isn't in your Suppliers list yet, the CRM adds it automatically — before creating the client and/or trip for that row — instead of leaving the trip with no supplier. If the exact same supplier name shows up on more than one row in the same import, only one Supplier record gets created and every row links to it. If you'd already imported a trip before its supplier existed, re-running that same import will retroactively link the supplier onto the existing trip rather than creating a duplicate.
 
+**Revenue report emails never create clients on their own.** When a row in an emailed report names someone the CRM can't match to an existing client — most often because the report cut the name off, like "..., Jennifer" — the row is saved to sidebar → Import → **Pending Import Matches** instead of guessing. Open it, pick the right client from the dropdown and click **Match** (or **+ Add as New Client** if it really is a new person). If the same report is emailed more than once, each line is only queued once, and matching one to a client skips any copies already imported. A badge on the button shows how many are waiting.
+
 **Client matching in a revenue import now handles a name that got cut off in the source report.** QuickBooks' own PDF export sometimes truncates a client's name in its Class column to fit the printed column width (e.g. "Bakhash" printed as "Bak..."). This used to mean the row could never match that client — even an existing one — and would either sit unmatched or, worse, create a second duplicate client. Matching now recognizes a cut-off name as a partial match against your existing client list, and if it's a genuinely new client with no name to go on, the record it creates is named honestly (kept partial rather than presented as if it were the full, correct name) so you can spot and fix it. The import's closing toast tells you if any new client names came out incomplete, so you don't have to go hunting for them.
 
 **Disney and Universal are now Hotel suppliers with their official on-site properties pre-loaded**, alongside Marriott/Hilton/Hyatt/Accor — if you'd already added either one yourself, your existing record (and anything you've customized on it) is left alone; this only fills in the gap if it wasn't already there. Universal's list only covers Universal Orlando Resort (Universal Studios Hollywood has no on-site hotels), including the two newest hotels that opened alongside Epic Universe. Both brands also now show up wherever you'd expect a hotel brand to appear — the Preferred Hotel picker on client records and the Book a Trip form, Hotel Points Balances, and the Hotel Brand/Property pickers on both the trip form's Booked Trip Details and the public Book a Trip form.
@@ -338,7 +343,7 @@ The styled ones — Email Quote, Trip Confirmation, and Email Itinerary — work
 
 ## Assistant
 
-A chat bubble in the bottom-right corner, on every page. Click it to open a small chat panel and just type what you want — it can look things up ("find clients named Sarah," "show me trips to Cancun departing next month") or make changes for you ("add a note to Sarah's record that she called about upgrading her cabin," "create a follow-up task for tomorrow to confirm final payment").
+A chat bubble in the bottom-right corner, on every page. Click it to open a small chat panel and just type what you want — it can look things up ("find clients named Sarah," "which clients are in New Jersey?," "how many trips do we have by state?," "show me trips to Cancun departing next month") or make changes for you ("add a note to Sarah's record that she called about upgrading her cabin," "create a follow-up task for tomorrow to confirm final payment").
 
 It can only do a fixed set of things: find clients, find trips, add a client note, create a Planner task, and create a new client. It can't edit your source code or do anything outside those actions. Every change it makes goes through the same **Undo** button in the sidebar as anything else you do by hand — if it gets something wrong, just hit Undo. The conversation itself isn't saved anywhere; closing the tab or refreshing starts a fresh chat.
 
@@ -427,6 +432,8 @@ Email menu → **Sync Outlook Emails**. This is a one-time login (until you sign
 - Logging emails to or from a Hotel supplier's individual **property** email addresses onto that supplier's Notes.
 - Automatically importing Book a Trip form submissions, Contact Form leads, and emailed revenue reports every 5 minutes. Clicking **Sync Outlook Emails** also runs those checks right away instead of waiting for the next 5-minute pass.
 
+- Adding every **new paying client** (the "Paying client" box checked — others are left out until you check it) to the Outlook contacts of eric@themilesman.com automatically (name, email, phone, address), as long as they have an email or phone number. To copy the clients you already had, use Email menu → **Copy Clients to Outlook Contacts** once (it asks you to confirm first, skips anyone already in your contacts, and can take a few minutes). Later edits to a client aren't pushed. If you connected Outlook before this was added, use **Reset Outlook Login**, then **Sync Outlook Emails** once to grant the extra contacts permission.
+
 **This only runs while the CRM tab is open in your browser** — there's no server running these checks in the background, so if you close the tab, imports pause until you reopen it.
 
 If a big sync gets interrupted partway through (say, a network hiccup a few thousand emails in), the emails it had already fetched still get logged — the next sync picks up the rest.
@@ -452,7 +459,7 @@ Backups are saved in a **Miles Man Backups** folder in your Google Drive (quotes
 
 ## Mailchimp
 
-If you send a newsletter/campaign through Mailchimp, **Sync Mailchimp Activity** checks which of your clients actually received the most recent campaign and logs it to their notes automatically. **Log Mailchimp Campaign** is the manual fallback if you'd rather just note that a campaign went out without connecting to Mailchimp's API.
+When you send a newsletter/campaign through Mailchimp, the CRM notices on its own: within about 20 minutes of the send (it checks every 5 minutes and waits 15 minutes after a send so the recipient list is complete) it logs a "Mailchimp Email Sent" note on every client who received it, and shows a short confirmation. **Sync Mailchimp Activity** does the same thing on demand. The very first time, click it once so the CRM knows which Mailchimp audience to use. **Log Mailchimp Campaign** is the manual fallback if you'd rather just note that a campaign went out without connecting to Mailchimp's API.
 
 **Any client marked "Subscriber"** (at creation or later) gets pushed into your Mailchimp audience automatically — no extra step needed, as long as you've used Sync/Log Mailchimp Activity at least once so the CRM knows which audience to use. **Unchecking Subscriber unsubscribes them for real** — the CRM tells Mailchimp to mark them unsubscribed, the same as if they'd clicked the unsubscribe link at the bottom of one of your emails.
 
