@@ -16891,7 +16891,25 @@ function openVendorForm(id){
       (function(){
         var found = [];
         var foundIds = new Set();
-        // Match by clientIds (manually linked)
+        // getVendorStats() is the single source of truth the card's own
+        // Trips/Clients/Revenue numbers above (in renderVendors()) are
+        // built from — every trip it matches (supplierId, plus the
+        // Airline/Hotel/Insurance name-match cases) now also drives this
+        // list, so the two can never drift out of sync the way they used
+        // to (this used to run its own separate, much narrower match —
+        // clientIds/primaryClientName/text-search only — that had no idea
+        // about the Airline/Hotel/Insurance cases at all, so a client
+        // matched only through one of those never showed up here even
+        // though the card above correctly counted their trip).
+        var vstats = getVendorStats(d);
+        vstats.tripList.forEach(function(t){
+          if(!t.clientId || foundIds.has(t.clientId)) return;
+          var c = db.clients.find(function(x){return x.id===t.clientId;});
+          if(c){found.push(c);foundIds.add(c.id);}
+        });
+        // Match by clientIds (manually linked) — covers a Referral
+        // Partner's linked clients, who may have no trips with this
+        // supplier at all.
         (d.clientIds||[]).forEach(function(cid){
           var c = db.clients.find(function(x){return x.id===cid;});
           if(c && !foundIds.has(c.id)){found.push(c);foundIds.add(c.id);}
@@ -16920,8 +16938,12 @@ function openVendorForm(id){
         });
         if(!found.length) return '<div style="font-size:12px;color:#888;padding:8px 0">No linked clients yet</div>';
         return found.map(function(c){
-          // Only trips for THIS supplier specifically
-          var trips = db.trips.filter(function(t){return t.clientId===c.id && t.supplierId===d.id;});
+          // Same trips getVendorStats() already matched for this supplier
+          // (supplierId, or the Airline/Hotel/Insurance name-match cases),
+          // filtered to this client — not just a plain supplierId check,
+          // so a trip matched only via Airline/Hotel/Insurance still shows
+          // up under that client here.
+          var trips = vstats.tripList.filter(function(t){return t.clientId===c.id;});
           var rowsHtml = trips.map(function(t){
             return '<div style="display:flex;align-items:center;justify-content:space-between;padding:5px 10px;font-size:12px;color:#555;background:#f9fafb;border-radius:6px;margin-bottom:3px;cursor:pointer" class="client-booking-trip-row" data-trip-id="'+t.id+'">'+
               '<span>'+(t.destination||'')+'</span>'+
