@@ -59,6 +59,11 @@
   <form id="intake-form" action="https://submit-form.com/oFQ4LGF1w" method="POST">
    <input type="hidden" name="_subject" value="New Travel Request — Miles Man website">
     <input type="text" name="_gotcha" style="display:none">
+    <!-- Google Ads click ID. The WordPress page reads it from the _gcl_aw
+         cookie the Google tag sets on ad clicks and passes it in as ?gclid=;
+         the CRM stores it on the client so a later booking can be reported
+         back to Google Ads (see exportGoogleAdsConversions in index.html). -->
+    <input type="hidden" name="Google Click ID" id="gclid-field" value="">
 
     <div class="section-title">Your Information</div>
     <div class="fg">
@@ -563,6 +568,12 @@
   <script>document.querySelectorAll(".copy-yr").forEach(function(e){e.textContent=new Date().getFullYear()});</script>
 </div>
 
+<script>
+  (function(){
+    var m = /[?&]gclid=([A-Za-z0-9_\-]+)/.exec(location.search);
+    if(m){ document.getElementById('gclid-field').value = m[1]; }
+  })();
+</script>
 <script>
   // Mirrors the exact brand/status lists used by the CRM's own client
   // balance grids, so field names line up 1:1 with what the CRM's

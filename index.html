@@ -307,6 +307,7 @@ tr:last-child td{border-bottom:none}
         <div class="io-row">
           <button class="io-btn" id="btn-clients-csv">&#11015; Clients CSV</button>
           <button class="io-btn" id="btn-trips-csv">&#11015; Trips CSV</button>
+          <button class="io-btn" id="btn-gads-conversions-csv" title="Bookings from clients who came in through a Google ad, in Google Ads' upload format (Goals > Conversions > Uploads)">&#11015; Google Ads Bookings CSV</button>
         </div>
         <div class="io-row">
           <button class="io-btn" id="btn-backup">&#11015; Backup</button>
@@ -6786,6 +6787,53 @@ function importJSON(){
     };r.readAsText(f);
   };i.click();
 }
+// ── Google Ads booked-trip conversions ─────────────────────────────────
+// The website's forms carry Google's ad click ID (gclid, from the _gcl_aw
+// cookie the Google tag sets when someone arrives from an ad). Keeping it on
+// the client lets a later booking be reported back to Google Ads as a
+// "Booked trip" conversion with its real revenue, so Google's bidding learns
+// which clicks turn into paying clients, not just form fills. Only the most
+// recent click is kept; gclidDate is when the lead came in.
+function recordClientGclid(client, gclid){
+  gclid = (gclid||'').trim();
+  if(!client || !gclid || !/^[A-Za-z0-9_\-]{10,}$/.test(gclid)) return;
+  if(client.gclid === gclid) return;
+  client.gclid = gclid;
+  client.gclidDate = today();
+}
+var GADS_BOOKED_CONVERSION_NAME = 'Booked trip';
+var GADS_CLICK_WINDOW_DAYS = 90;
+// Builds Google Ads' offline-conversion upload file: one row per client
+// whose ad-attributed lead later booked. A "booking" is a revenue-imported
+// trip (has invoiceNum) dated on/after the lead and within 90 days of it --
+// Google rejects conversions outside its 90-day click window. Value is the
+// revenue of every such trip; time is the first one's invoice date.
+function exportGoogleAdsConversions(){
+  var rows = [];
+  db.clients.forEach(function(c){
+    if(!c.gclid || !c.gclidDate) return;
+    var start = c.gclidDate;
+    var endD = new Date(start+'T12:00:00'); endD.setDate(endD.getDate()+GADS_CLICK_WINDOW_DAYS);
+    var end = endD.toISOString().slice(0,10);
+    var booked = db.trips.filter(function(t){
+      if(t.clientId!==c.id || !t.invoiceNum) return false;
+      var d = (t.invoiceDate || t.createdAt || '').slice(0,10);
+      return d && d>=start && d<=end;
+    });
+    if(!booked.length) return;
+    var first = booked.map(function(t){ return (t.invoiceDate||t.createdAt).slice(0,10); }).sort()[0];
+    var value = booked.reduce(function(a,t){ return a+(t.totalValue||0); },0);
+    rows.push([c.gclid, GADS_BOOKED_CONVERSION_NAME, first+' 12:00:00', value.toFixed(2), 'USD']);
+  });
+  if(!rows.length){ toast('No ad-attributed bookings to export yet','err'); return; }
+  var lines = ['Parameters:TimeZone=America/New_York',
+    'Google Click ID,Conversion Name,Conversion Time,Conversion Value,Conversion Currency'];
+  rows.forEach(function(r){ lines.push(r.join(',')); });
+  var b = new Blob([lines.join('\n')],{type:'text/csv'});
+  var a = document.createElement('a'); a.href = URL.createObjectURL(b);
+  a.download = 'google-ads-booked-trips-'+today()+'.csv'; a.click();
+  toast(rows.length+' booked trip'+(rows.length===1?'':'s')+' exported for Google Ads');
+}
 function exportCSV(type){
   let rows,filename,headers;
   if(type==='clients'){
@@ -11286,6 +11334,8 @@ function processTripFormRow(getVal, counters, opts){
     autoSyncNewImportedSubscriber(client);
   }
 
+  recordClientGclid(client, getVal('Google Click ID'));
+
   var destination = getVal('Destination');
   var airline = resolveOther(getVal('Airline'), getVal('Airline Other'));
   var cruiseLine = resolveOther(getVal('Cruise Line'), getVal('Cruise Line Other'));
@@ -11659,7 +11709,10 @@ function buildTripFormFieldLabels(){
     // additional-travelers-form.html's own fields (see processTripFormRow()'s
     // "Additional Travelers Submission" branch) — no Full Name/Email of its
     // own, just these three plus its own "Traveler N - ..." blocks below.
-    'Additional Travelers Submission','Primary Contact Name','Primary Contact Email'];
+    'Additional Travelers Submission','Primary Contact Name','Primary Contact Email',
+    // Google Ads click ID, passed in by the WordPress page from the _gcl_aw
+    // cookie (see intake-form.html) -- see recordClientGclid().
+    'Google Click ID'];
   function addBalanceLabels(prefix, list, includeStatus){
     list.forEach(function(brand){
       labels.push(prefix+' - '+brand);
@@ -12388,7 +12441,7 @@ var CONTACT_FORM_EMAIL_SUBJECT_RE = /^New submission\b.*\bContact\b/i;
 function parseContactFormEmailText(flatText){
   var footerIdx = flatText.search(/\bSubmitted \d/i);
   if(footerIdx !== -1) flatText = flatText.slice(0, footerIdx);
-  var labels = ['first_name','last_name','email','phone','message'];
+  var labels = ['first_name','last_name','email','phone','gclid','message'];
   var regex = new RegExp('\\b(?:'+labels.join('|')+')\\b', 'gi');
   var matches = [];
   var m;
@@ -12472,6 +12525,7 @@ function processContactFormRow(row, counters, msgId){
   }
 
   var leadNoteText = 'Contact form inquiry'+(message?': '+message:'');
+  var contactGclid = (row.gclid||'').trim();
   var ts = new Date().toLocaleString();
 
   if(client){
@@ -12492,6 +12546,7 @@ function processContactFormRow(row, counters, msgId){
     counters.added++;
     autoSyncNewImportedSubscriber(client);
   }
+  recordClientGclid(client, contactGclid);
 
   db.planner.push({
     id:newId('PL',db.planner),
@@ -29537,6 +29592,7 @@ function bindClick(id, handler){
   bindClick('btn-reset-clean-folder', chooseCleanFileSaveFolder);
   bindClick('btn-clients-csv', function(){exportCSV('clients');});
   bindClick('btn-trips-csv', function(){exportCSV('trips');});
+  bindClick('btn-gads-conversions-csv', exportGoogleAdsConversions);
   bindClick('btn-backup', exportJSON);
   bindClick('btn-restore', importJSON);
   bindClick('btn-log-mailchimp', openLogMailchimpModal);
