@@ -15828,7 +15828,13 @@ function getVendorStats(vendor){
     var matchSupplier = t.supplierId === vendor.id;
     var matchAir = vendor.category==='Airline' && t.airline && t.airline.toLowerCase()===vendor.name.toLowerCase();
     var matchHot = vendor.category==='Hotel'   && t.hotel   && t.hotel.toLowerCase()===vendor.name.toLowerCase();
-    if(matchSupplier || matchAir || matchHot){
+    // A trip's Insurance Carrier (Booked Trip Details > Insurance) is its
+    // own field, entirely separate from the trip's main Supplier — same
+    // reasoning as the Airline/Hotel name-match cases above, since an
+    // insurance carrier is practically never also the trip's main supplier.
+    var ins = t.booked && t.booked.insurance;
+    var matchIns = vendor.category==='Insurance' && ins && ins.carrier && ins.carrier.toLowerCase()===vendor.name.toLowerCase();
+    if(matchSupplier || matchAir || matchHot || matchIns){
       stats.revenue += (t.totalValue||0);
       if(!stats.clients.includes(t.clientName)) stats.clients.push(t.clientName);
       stats.tripList.push(t);
