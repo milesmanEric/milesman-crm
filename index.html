@@ -20419,9 +20419,18 @@ function renderTrips(){
   // same representative.
   var tripGroupOf = tripLinkGroups();
   var repCategoryCache = {};
+  // Only members that actually pass the filters above count here — the
+  // summary line (tripTableBodyHtml's membersInList) is built from just those,
+  // so using the full linked group made a hidden member (e.g. an old
+  // income-only/phantom leg, or one excluded by the status filter) decide
+  // the sort tier while a different member decided the color/label, leaving
+  // a yellow "Upcoming" line sorted down among the completed trips.
+  var visibleTripIds = {};
+  list.forEach(function(t){ visibleTripIds[t.id] = true; });
   function repCategory(t){
     if(repCategoryCache[t.id]!==undefined) return repCategoryCache[t.id];
-    var group = tripGroupOf[t.id] || [t];
+    var group = (tripGroupOf[t.id] || [t]).filter(function(m){ return visibleTripIds[m.id]; });
+    if(!group.length) group = [t];
     var earliest = group.slice().sort(function(a,b){ return depSortKey(a).localeCompare(depSortKey(b)); })[0];
     var cat = tripLifecycleCategory(earliest);
     group.forEach(function(m){ repCategoryCache[m.id] = cat; });
