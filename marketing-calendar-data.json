@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-02T15:40:55.227Z",
+  "generatedAt": "2026-12-02T15:41:27.317Z",
   "items": [
     {
       "title": "Speaking engagments",
@@ -119,14 +119,6 @@
       "targetGroup": "",
       "date": "2026-09-16",
       "status": "Done",
-      "notes": ""
-    },
-    {
-      "title": "Abandoned Quote Follow-Up Sequence",
-      "channel": "Email",
-      "targetGroup": "",
-      "date": "2026-09-17",
-      "status": "Planned",
       "notes": ""
     },
     {
