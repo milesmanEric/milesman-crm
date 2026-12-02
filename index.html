@@ -13060,8 +13060,8 @@ async function checkForNewRevenueReportEmails(silent){
   }
 }
 
-setInterval(function(){ checkForNewTripFormEmails(true); checkForNewContactFormEmails(true); checkForNewRevenueReportEmails(true); autoSyncMailchimpCampaigns(); checkForUpcomingBirthdays(); checkForUpcomingTripDepartures(); checkForTripReturns(); autoUpdateTripStatusesByDate(); checkPendingMatchTasks(); },5*60*1000);
-setTimeout(function(){ checkForNewTripFormEmails(true); checkForNewContactFormEmails(true); checkForNewRevenueReportEmails(true); autoSyncMailchimpCampaigns(); checkForUpcomingBirthdays(); checkForUpcomingTripDepartures(); checkForTripReturns(); autoUpdateTripStatusesByDate(); checkPendingMatchTasks(); },5000);
+setInterval(function(){ checkForNewTripFormEmails(true); checkForNewContactFormEmails(true); checkForNewRevenueReportEmails(true); autoSyncMailchimpCampaigns(); checkForUpcomingBirthdays(); checkForUpcomingTripDepartures(); checkForTripReturns(); checkForUpcomingPaymentsDue(); autoUpdateTripStatusesByDate(); checkPendingMatchTasks(); },5*60*1000);
+setTimeout(function(){ checkForNewTripFormEmails(true); checkForNewContactFormEmails(true); checkForNewRevenueReportEmails(true); autoSyncMailchimpCampaigns(); checkForUpcomingBirthdays(); checkForUpcomingTripDepartures(); checkForTripReturns(); checkForUpcomingPaymentsDue(); autoUpdateTripStatusesByDate(); checkPendingMatchTasks(); },5000);
 
 // Pending Import Matches / Pending Traveler Matches only show as a count on
 // the sidebar's Import menu, so nothing nudges you to clear them. This keeps
@@ -13321,6 +13321,97 @@ function checkForTripReturns(){
     localStorage.setItem('mm_posttrip_notified', JSON.stringify(Array.from(notifiedSet)));
     saveDB(); render();
     debugLog('Post-trip survey check: created '+created+' reminder task(s)');
+  }
+}
+// Same "auto-prepared draft, never auto-sent" pattern as
+// checkForUpcomingBirthdays()/checkForUpcomingTripDepartures() above —
+// once any of a trip's payment due dates is exactly 3 days out, this
+// creates one Planner task (due today, so it surfaces right away in
+// Today & Overdue) whose description holds the filled 'paymentdue'
+// TEMPLATES entry, ready to copy into an email. Pulls from the same four
+// payment-due sources the Calendar page's own payment markers already
+// use (renderCalendar() above) — cruise deposit/2nd deposit/final
+// payment, theme park payment, hotel balance — so nothing is tracked
+// twice in two different places.
+//
+// Includes the actual amount due only when the record itself has one
+// (cruise deposit amount, theme park payment amount, hotel balance
+// amount) — the cruise's 2nd deposit/final payment have no separate
+// dollar figure captured anywhere in the data model, so those are never
+// guessed at (e.g. backed into from the total price minus the deposit);
+// the email just doesn't mention a number for those.
+//
+// `mm_paymentdue3_notified` (a Set in localStorage, keyed by trip id +
+// payment type + due date) is the dedupe guard — without it this would
+// re-fire every 5 minutes for the entire day daysUntil stays at 3, and
+// keying on the due date too (not just trip+type) means editing a due
+// date later correctly re-notifies rather than staying silently stuck
+// on whichever date it first fired for.
+function checkForUpcomingPaymentsDue(){
+  var notified;
+  try{ notified = JSON.parse(localStorage.getItem('mm_paymentdue3_notified')||'[]'); }catch(e){ notified = []; }
+  var notifiedSet = new Set(notified);
+  var todayD = new Date(today()+'T00:00:00');
+  var tpl = TEMPLATES.find(function(t){return t.id==='paymentdue';});
+
+  var dueItems = [];
+  db.trips.forEach(function(t){
+    if(t.status==='Cancelled' || isNonTravelIncomeTrip(t)) return;
+    var cru = (t.booked && t.booked.cruise) || {};
+    if(cru.depositDueDate) dueItems.push({trip:t, type:'deposit-due', dueDate:cru.depositDueDate, amount:cru.depositAmount});
+    if(cru.secondDepositDueDate) dueItems.push({trip:t, type:'second-deposit-due', dueDate:cru.secondDepositDueDate, amount:null});
+    if(cru.finalPaymentDueDate) dueItems.push({trip:t, type:'final-payment-due', dueDate:cru.finalPaymentDueDate, amount:null});
+
+    var bd = t.booked || {};
+    var themeParkEntries = Array.isArray(bd.themePark) ? bd.themePark : (bd.themePark && Object.keys(bd.themePark).length ? [bd.themePark] : []);
+    themeParkEntries.forEach(function(p){
+      if(p.paymentDueDate) dueItems.push({trip:t, type:'themepark-payment-due', dueDate:p.paymentDueDate, amount:p.paymentAmount});
+    });
+
+    var hotelEntries = (t.booked && t.booked.hotel) || [];
+    hotelEntries.forEach(function(h){
+      if(h.balanceDueDate) dueItems.push({trip:t, type:'hotel-balance-due', dueDate:h.balanceDueDate, amount:h.balanceAmount});
+    });
+  });
+
+  var paymentLabels = {'deposit-due':'Deposit','second-deposit-due':'2nd Deposit','final-payment-due':'Final Payment','themepark-payment-due':'Theme Park Payment','hotel-balance-due':'Hotel Balance'};
+  var created = 0;
+  dueItems.forEach(function(item){
+    var dueD = new Date(item.dueDate+'T00:00:00');
+    if(isNaN(dueD)) return;
+    var daysUntil = Math.round((dueD - todayD) / 86400000);
+    if(daysUntil !== 3) return;
+    var key = item.trip.id+'-'+item.type+'-'+item.dueDate;
+    if(notifiedSet.has(key)) return;
+
+    var clientIds = [item.trip.clientId].concat(item.trip.clientIds||[]).filter(Boolean);
+    var clients = clientIds.map(function(cid){ return db.clients.find(function(c){return c.id===cid;}); }).filter(Boolean);
+    if(!clients.length) return;
+
+    var label = paymentLabels[item.type] || 'Payment';
+    var hasAmount = item.amount!=null && item.amount!=='' && !isNaN(item.amount) && Number(item.amount)>0;
+    var amountLine = hasAmount ? (' The amount due is $'+money(Number(item.amount))+'.') : '';
+    var filledBody = tpl ? fillTemplate(tpl.body, clients) : '';
+    filledBody = filledBody
+      .replace(/{{dueDate}}/g, fmtDate(item.dueDate))
+      .replace(/{{amountLine}}/g, amountLine);
+
+    db.planner.push({
+      id:newId('PL',db.planner),
+      title:'Payment due reminder — '+(item.trip.clientName||clients.map(function(c){return c.name;}).join(', '))+' ('+label+')',
+      dueDate:today(), done:false, clientId:item.trip.clientId, clientIds:(item.trip.clientIds||[]), vendorId:'', tripId:item.trip.id,
+      completionNoteType:'General',
+      desc:label+' due '+fmtDate(item.dueDate)+' (3 days from today).'+amountLine+' Suggested email:\n\nSubject: '+(tpl?tpl.subject:'')+'\n\n'+filledBody,
+      createdAt: today()
+    });
+    notifiedSet.add(key);
+    created++;
+  });
+
+  if(created){
+    localStorage.setItem('mm_paymentdue3_notified', JSON.stringify(Array.from(notifiedSet)));
+    saveDB(); render();
+    debugLog('Payment due check: created '+created+' reminder task(s)');
   }
 }
 
@@ -14938,6 +15029,22 @@ var TEMPLATES = [
     description:'Ask a client for feedback after their trip wraps up',
     subject:'How Was Your Trip?',
     body:"Hi {{firstName}},\n\nWelcome home! I hope you had an amazing trip — I'd love to hear all about it.\n\nWould you mind taking a minute to share your feedback? It really helps me keep improving the experience for you and every client:\n\n{{surveyLink}}\n\nThanks so much, and let me know if you're already dreaming up the next one!\n\nBest,\nEric"
+  },
+  // {{dueDate}}/{{amountLine}} aren't in fillTemplate()'s own placeholder
+  // set (firstName/fullName/email/referredName/surveyLink) — same reason
+  // COMMUNITY_CRUISE_TEMPLATE's {{communityName}} gets its own extra
+  // replace() rather than being added there, since this template's two
+  // extra placeholders are specific to one auto-check
+  // (checkForUpcomingPaymentsDue()), not something every template needs.
+  // {{amountLine}} is filled with '' when the record has no amount to
+  // show, so the sentence just doesn't mention a number rather than
+  // showing a stray period or "undefined."
+  {
+    id:'paymentdue',
+    name:'Payment Due Reminder',
+    description:'Remind a client that an upcoming trip payment is due',
+    subject:'Upcoming Payment Due — Miles Man Travel',
+    body:"Hi {{firstName}},\n\nThis is a friendly reminder that a payment for your upcoming trip is due on {{dueDate}}.{{amountLine}}\n\nIf you have any questions or need to make other arrangements, please don't hesitate to reach out.\n\nBest,\nEric"
   },
   {
     id:'referralcredit',
