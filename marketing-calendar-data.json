@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-02T15:41:59.345Z",
+  "generatedAt": "2026-12-02T15:42:04.848Z",
   "items": [
     {
       "title": "Speaking engagments",
@@ -264,14 +264,6 @@
       "date": "2026-09-20",
       "status": "Done",
       "notes": "The Planner auto-creates a \"Birthday trip outreach\" task for each client 90 days before their birthday with a ready-to-send email draft — review this week's batch, personalize each one, and send."
-    },
-    {
-      "title": "Referral Push: Family Reunion Planning Guide to Past Group Clients",
-      "channel": "Referral Push",
-      "targetGroup": "Family Reunions",
-      "date": "2026-09-28",
-      "status": "Planned",
-      "notes": ""
     },
     {
       "title": "Birthday-Month Discount for Clients Celebrating This Month",
