@@ -2474,6 +2474,7 @@ function saveDB(){
   }
   // Mirror any brand-new client into Outlook contacts (debounced, async).
   try{ scheduleOutlookContactSync(); }catch(e){}
+  try{ scheduleMarketingCalendarPublish(); }catch(e){}
   try{
     var json = JSON.stringify(db);
     if(!window._loggedDbSize){
@@ -25979,6 +25980,46 @@ function openMarketingPlanForm(id){
   $('mp-save').addEventListener('click', function(){ saveMarketingPlanItem(this.dataset.id); });
   var delBtn = $('mp-delete');
   if(delBtn) delBtn.addEventListener('click', function(){ delMarketingPlanItem(id); });
+}
+// Marketing Calendar public share link (marketing-calendar-view.html, a
+// no-login read-only page on this same GitHub Pages site) — see
+// vercel-endpoints/marketing-calendar-publish.js for the server-side half
+// of this and why it has to go through a server at all (a GitHub write
+// token can't live safely in this client-side file). Debounced and
+// change-detected (a JSON-string fingerprint of db.marketingPlan compared
+// against the last one actually published, persisted in localStorage so a
+// reload never republishes unchanged data) so this only ever fires when
+// Marketing Plan/Calendar data itself actually changed — never on an
+// unrelated save (editing a client, a trip, anything else).
+var MKT_CAL_PUBLISH_URL = ''; // e.g. 'https://milesman-auth.vercel.app/api/marketing-calendar-publish' — set once that endpoint is deployed
+var MKT_CAL_PUBLISH_SECRET = ''; // must match MKT_CAL_PUBLISH_SECRET set on the Vercel project
+var _mktCalPublishTimer = null;
+function scheduleMarketingCalendarPublish(){
+  if(!MKT_CAL_PUBLISH_URL || !MKT_CAL_PUBLISH_SECRET) return; // not configured yet
+  var fingerprint = JSON.stringify(db.marketingPlan||[]);
+  if(fingerprint === localStorage.getItem('mm_last_published_mkt_cal_fingerprint')) return;
+  clearTimeout(_mktCalPublishTimer);
+  _mktCalPublishTimer = setTimeout(function(){ _mktCalPublishTimer = null; publishMarketingCalendarSnapshot(fingerprint); }, 4000);
+}
+async function publishMarketingCalendarSnapshot(fingerprint){
+  try{
+    var items = (db.marketingPlan||[]).map(function(x){
+      return {title:x.title||'', channel:x.channel||'', targetGroup:x.targetGroup||'', date:x.date||'', status:x.status||'', notes:x.notes||''};
+    });
+    var r = await fetch(MKT_CAL_PUBLISH_URL, {
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({secret: MKT_CAL_PUBLISH_SECRET, items: items})
+    });
+    if(r.ok){
+      localStorage.setItem('mm_last_published_mkt_cal_fingerprint', fingerprint);
+      debugLog('Marketing Calendar: published '+items.length+' item(s) to the public share link');
+    } else {
+      debugLog('Marketing Calendar: publish failed (status '+r.status+') — will retry on the next change');
+    }
+  }catch(e){
+    debugLog('Marketing Calendar: publish failed — '+e.message+' — will retry on the next change');
+  }
 }
 // Keeps one Planner task in sync with a Marketing Plan item — upserted by
 // marketingPlanId rather than created fresh each save, so editing an
