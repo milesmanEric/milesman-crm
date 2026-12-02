@@ -13844,13 +13844,15 @@ function renderReports(){
     : activeTab==='points' ?
       ('<div class="field full" style="margin-bottom:14px">'+
         '<label>Travelers <span class="hint" style="text-transform:none;font-weight:400">(pick every traveler whose points you want combined)</span></label>'+
+        (db.clients.length ? '<input type="text" id="rpt-pts-search" placeholder="Search names..." autocomplete="off" style="margin-bottom:8px;max-width:280px">' : '')+
         '<div style="border:1px solid #e5e7eb;border-radius:8px;padding:10px;max-height:200px;overflow-y:auto;background:#fafafa">'+
           ([...db.clients].sort(function(a,b){return (a.name||'').toLowerCase().localeCompare((b.name||'').toLowerCase());}).map(function(c){
-            return '<label style="display:flex;align-items:center;gap:8px;padding:4px 0;font-size:13px;cursor:pointer">'+
+            return '<label class="rpt-pts-row" data-name="'+escHtml((c.name||'').toLowerCase())+'" style="display:flex;align-items:center;gap:8px;padding:4px 0;font-size:13px;cursor:pointer">'+
               '<input type="checkbox" class="rpt-pts-client-cb" value="'+c.id+'" style="width:14px;height:14px">'+
-              '<span>'+c.name+'</span>'+
+              '<span>'+escHtml(c.name)+'</span>'+
             '</label>';
           }).join('') || '<div style="color:#aaa;font-size:12px">No clients yet</div>')+
+          '<div id="rpt-pts-no-matches" style="color:#aaa;font-size:12px;display:none">No travelers match that search</div>'+
         '</div>'+
       '</div>'+
       '<div style="display:flex;gap:8px;margin-bottom:16px">'+
@@ -13936,6 +13938,21 @@ function renderReports(){
     document.getElementById('rpt-pts-run').addEventListener('click', runPointsReport);
     document.getElementById('rpt-pts-export').addEventListener('click', exportPointsReport);
     document.getElementById('rpt-pts-export-pdf').addEventListener('click', exportPointsReportPdf);
+    var ptsSearchEl = document.getElementById('rpt-pts-search');
+    if(ptsSearchEl){
+      ptsSearchEl.addEventListener('input', function(){
+        var term = ptsSearchEl.value.trim().toLowerCase();
+        var rows = document.querySelectorAll('.rpt-pts-row');
+        var anyVisible = false;
+        rows.forEach(function(row){
+          var match = !term || (row.dataset.name||'').indexOf(term) !== -1;
+          row.style.display = match ? '' : 'none';
+          if(match) anyVisible = true;
+        });
+        var noMatchesEl = document.getElementById('rpt-pts-no-matches');
+        if(noMatchesEl) noMatchesEl.style.display = (rows.length && !anyVisible) ? '' : 'none';
+      });
+    }
   } else if(activeTab==='hotelcity'){
     document.getElementById('rpt-city-run').addEventListener('click', function(){
       runHotelCityReport();
