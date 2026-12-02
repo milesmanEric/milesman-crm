@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-02T15:42:23.212Z",
+  "generatedAt": "2026-12-02T15:42:34.305Z",
   "items": [
     {
       "title": "Speaking engagments",
@@ -200,22 +200,6 @@
       "date": "2026-09-08",
       "status": "Planned",
       "notes": "Work down the target list built earlier this month — call or email the top 10, pitching a custom incentive-trip proposal and offering a free sample itinerary."
-    },
-    {
-      "title": "Call the 10 Highest-Value Past Clients Who Haven't Booked in a Year",
-      "channel": "Sales Outreach",
-      "targetGroup": "Past Clients",
-      "date": "2026-09-10",
-      "status": "Planned",
-      "notes": "Clients page, sort by lifetime revenue — call the top 10 who haven't booked a trip in 12+ months with a personal \"we'd love to have you back\" offer."
-    },
-    {
-      "title": "Call Past Group Trip Organizers About a Return Reunion Trip",
-      "channel": "Sales Outreach",
-      "targetGroup": "Family Reunions",
-      "date": "2026-09-12",
-      "status": "Planned",
-      "notes": "Groups tab — find past multi-client/family group trips, then call each organizer about planning a return reunion trip. Offer a group-rate incentive for 8+ cabins/rooms booked together."
     },
     {
       "title": "Clear the Unredeemed Referral Certificate Backlog",
