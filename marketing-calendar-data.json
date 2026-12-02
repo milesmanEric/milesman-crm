@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-02T15:43:06.783Z",
+  "generatedAt": "2026-12-02T16:41:10.848Z",
   "items": [
     {
       "title": "Blog post",
@@ -294,6 +294,14 @@
       "channel": "Social Media",
       "targetGroup": "General/All Clients",
       "date": "2026-12-03",
+      "status": "Planned",
+      "notes": ""
+    },
+    {
+      "title": "Chamber of Commerce Breakfast",
+      "channel": "Email",
+      "targetGroup": "General/All Clients",
+      "date": "2027-01-14",
       "status": "Planned",
       "notes": ""
     }
