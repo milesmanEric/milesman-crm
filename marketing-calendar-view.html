@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Miles Man — Marketing Calendar</title>
+<style>
+  *{box-sizing:border-box}
+  body{margin:0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;background:#f7f8fa;color:#111;padding:24px 16px 60px}
+  .wrap{max-width:760px;margin:0 auto}
+  .hdr{margin-bottom:20px}
+  .hdr .tag{font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#2563eb}
+  .hdr h1{font-size:22px;margin:4px 0 4px}
+  .hdr p{font-size:13px;color:#888;margin:0}
+  #status{font-size:13px;color:#888;padding:40px 0;text-align:center}
+  .month-group{margin-bottom:22px}
+  .month-title{font-size:13px;font-weight:700;color:#374151;text-transform:uppercase;letter-spacing:.04em;margin:0 0 10px;padding-bottom:6px;border-bottom:1px solid #e5e7eb}
+  .item{background:#fff;border:1px solid #e5e7eb;border-radius:10px;padding:12px 14px;margin-bottom:8px}
+  .item-top{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:4px}
+  .item-date{font-size:11px;font-weight:700;color:#2563eb;white-space:nowrap}
+  .item-title{font-size:14px;font-weight:600;color:#111;flex:1;min-width:140px}
+  .badges{display:flex;gap:6px;flex-wrap:wrap}
+  .badge{display:inline-block;padding:2px 9px;border-radius:20px;font-size:10px;font-weight:600;white-space:nowrap}
+  .b-channel{background:#dbeafe;color:#1e40af}
+  .b-target{background:#ede9fe;color:#5b21b6}
+  .b-done{background:#d1fae5;color:#065f46}
+  .item-notes{font-size:12.5px;color:#555;margin-top:6px;white-space:pre-wrap}
+  .empty{text-align:center;color:#888;font-size:13px;padding:40px 0}
+  .footnote{text-align:center;font-size:11px;color:#aaa;margin-top:30px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="hdr">
+    <div class="tag">Miles Man</div>
+    <h1>Marketing Calendar</h1>
+    <p>Read-only view — updated automatically.</p>
+  </div>
+  <div id="status">Loading…</div>
+  <div id="calendar"></div>
+  <div class="footnote" id="generated-at"></div>
+</div>
+
+<script>
+(function(){
+  function escHtml(s){
+    return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+  }
+  function fmtDate(iso){
+    if(!iso) return '';
+    var parts = iso.split('-');
+    if(parts.length!==3) return iso;
+    var d = new Date(Number(parts[0]), Number(parts[1])-1, Number(parts[2]));
+    if(isNaN(d)) return iso;
+    return d.toLocaleDateString('en-US',{month:'short',day:'numeric'});
+  }
+  function monthKey(iso){
+    var parts = (iso||'').split('-');
+    if(parts.length!==3) return 'Undated';
+    return new Date(Number(parts[0]), Number(parts[1])-1, 1).toLocaleDateString('en-US',{month:'long',year:'numeric'});
+  }
+
+  fetch('./marketing-calendar-data.json', {cache:'no-store'})
+    .then(function(r){ if(!r.ok) throw new Error('HTTP '+r.status); return r.json(); })
+    .then(function(data){
+      var items = (data && data.items) || [];
+      document.getElementById('status').style.display = 'none';
+      if(data && data.generatedAt){
+        try{
+          document.getElementById('generated-at').textContent = 'Last updated ' + new Date(data.generatedAt).toLocaleString('en-US',{month:'short',day:'numeric',year:'numeric',hour:'numeric',minute:'2-digit'});
+        }catch(e){}
+      }
+      if(!items.length){
+        document.getElementById('calendar').innerHTML = '<div class="empty">No Marketing Calendar items yet.</div>';
+        return;
+      }
+      items.sort(function(a,b){ return (a.date||'').localeCompare(b.date||''); });
+      var groups = {};
+      var order = [];
+      items.forEach(function(it){
+        var key = monthKey(it.date);
+        if(!groups[key]){ groups[key] = []; order.push(key); }
+        groups[key].push(it);
+      });
+      var html = order.map(function(key){
+        var rows = groups[key].map(function(it){
+          var doneBadge = (it.status==='Done') ? '<span class="badge b-done">Done</span>' : '';
+          return '<div class="item">'+
+            '<div class="item-top">'+
+              '<span class="item-date">'+escHtml(fmtDate(it.date))+'</span>'+
+              '<span class="item-title">'+escHtml(it.title)+'</span>'+
+              '<span class="badges">'+
+                (it.channel?'<span class="badge b-channel">'+escHtml(it.channel)+'</span>':'')+
+                (it.targetGroup?'<span class="badge b-target">'+escHtml(it.targetGroup)+'</span>':'')+
+                doneBadge+
+              '</span>'+
+            '</div>'+
+            (it.notes?'<div class="item-notes">'+escHtml(it.notes)+'</div>':'')+
+          '</div>';
+        }).join('');
+        return '<div class="month-group"><div class="month-title">'+escHtml(key)+'</div>'+rows+'</div>';
+      }).join('');
+      document.getElementById('calendar').innerHTML = html;
+    })
+    .catch(function(e){
+      document.getElementById('status').textContent = 'Could not load the Marketing Calendar right now. Please try again shortly.';
+    });
+})();
+</script>
+</body>
+</html>
