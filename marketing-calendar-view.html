@@ -30,6 +30,18 @@
   .filter-row{display:flex;align-items:center;gap:6px;margin-top:10px}
   .filter-row label{font-size:12.5px;color:#444;display:flex;align-items:center;gap:6px;cursor:pointer}
   .filter-row input{cursor:pointer}
+  .ai-row{margin-top:8px}
+  .ai-btn{font-size:11px;font-weight:600;color:#7c3aed;background:#f3e8ff;border:none;border-radius:20px;padding:4px 11px;cursor:pointer}
+  .ai-btn:hover{background:#ede1fc}
+  .ai-btn:disabled{opacity:.6;cursor:default}
+  .ai-draft{margin-top:8px;background:#f9f7ff;border:1px solid #ede1fc;border-radius:8px;padding:10px 12px}
+  .ai-draft-text{font-size:12.5px;color:#333;white-space:pre-wrap;margin:0 0 8px}
+  .ai-draft-actions{display:flex;gap:8px}
+  .ai-draft-actions button{font-size:11px;font-weight:600;border:none;border-radius:20px;padding:3px 10px;cursor:pointer}
+  .ai-copy-btn{color:#374151;background:#e5e7eb}
+  .ai-copy-btn:hover{background:#dadde2}
+  .ai-close-btn{color:#888;background:transparent}
+  .ai-error{font-size:12px;color:#b91c1c;margin-top:6px}
 </style>
 </head>
 <body>
@@ -71,9 +83,16 @@
     return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
   }
 
+  // Flat, render-order list the AI generate button's click handler looks
+  // item data up in by data-idx — rebuilt on every renderCalendar() call,
+  // since filtering/sorting can change which items are shown and in what
+  // order.
+  var renderedItems = [];
+
   function renderCalendar(allItems, hidePast){
     var today = todayStr();
     var items = hidePast ? allItems.filter(function(it){ return !it.date || it.date >= today; }) : allItems.slice();
+    renderedItems = items;
     if(!items.length){
       document.getElementById('calendar').innerHTML = '<div class="empty">'+(hidePast && allItems.length ? 'No upcoming Marketing Calendar items.' : 'No Marketing Calendar items yet.')+'</div>';
       return;
@@ -88,6 +107,7 @@
     });
     var html = order.map(function(key){
       var rows = groups[key].map(function(it){
+        var idx = renderedItems.indexOf(it);
         var doneBadge = (it.status==='Done') ? '<span class="badge b-done">Done</span>' : '';
         return '<div class="item">'+
           '<div class="item-top">'+
@@ -100,12 +120,99 @@
             '</span>'+
           '</div>'+
           (it.notes?'<div class="item-notes">'+escHtml(it.notes)+'</div>':'')+
+          '<div class="ai-row" data-ai-row data-idx="'+idx+'">'+
+            '<button class="ai-btn" data-ai-generate data-idx="'+idx+'">&#10024; Generate with AI</button>'+
+          '</div>'+
         '</div>';
       }).join('');
       return '<div class="month-group"><div class="month-title">'+escHtml(key)+'</div>'+rows+'</div>';
     }).join('');
     document.getElementById('calendar').innerHTML = html;
   }
+
+  // --- "Generate with AI" button ---------------------------------------
+  // Public page, no login — gated by a separate access code (checked
+  // server-side by marketing-calendar-publish.js's ?op=generate branch,
+  // never trusted client-side) rather than the publish secret, so giving
+  // someone this code never lets them overwrite the calendar data itself.
+  var AI_GENERATE_URL = 'https://milesman-auth.vercel.app/api/marketing-calendar-publish?op=generate';
+  var aiCode = null;
+  try{ aiCode = localStorage.getItem('mm_cal_ai_code') || null; }catch(e){}
+
+  function requestAiDraft(item, code){
+    return fetch(AI_GENERATE_URL, {
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({code: code, item:{title:item.title, channel:item.channel, targetGroup:item.targetGroup, notes:item.notes}})
+    }).then(function(r){ return r.json().then(function(data){ return {ok:r.ok, data:data}; }); });
+  }
+
+  document.getElementById('calendar').addEventListener('click', function(ev){
+    var btn = ev.target.closest('[data-ai-generate]');
+    if(!btn) return;
+    var row = btn.closest('[data-ai-row]');
+    var idx = Number(btn.getAttribute('data-idx'));
+    var item = renderedItems[idx];
+    if(!item) return;
+
+    var code = aiCode;
+    if(!code){
+      code = window.prompt('Enter the access code to generate AI content:');
+      if(!code) return;
+    }
+
+    btn.disabled = true;
+    btn.textContent = 'Generating…';
+
+    requestAiDraft(item, code).then(function(result){
+      if(result.ok && result.data && result.data.success){
+        try{ localStorage.setItem('mm_cal_ai_code', code); }catch(e){}
+        aiCode = code;
+        row.innerHTML =
+          '<div class="ai-draft">'+
+            '<p class="ai-draft-text">'+escHtml(result.data.text)+'</p>'+
+            '<div class="ai-draft-actions">'+
+              '<button class="ai-copy-btn" data-ai-copy>Copy</button>'+
+              '<button class="ai-close-btn" data-ai-close>Close</button>'+
+            '</div>'+
+          '</div>';
+        row.querySelector('[data-ai-copy]').setAttribute('data-text', result.data.text);
+        return;
+      }
+      var err = result.data && (result.data.error_description || result.data.error) || 'Something went wrong.';
+      if(result.data && result.data.error === 'invalid_code'){
+        aiCode = null;
+        try{ localStorage.removeItem('mm_cal_ai_code'); }catch(e){}
+        err = 'That access code was not recognized.';
+      }
+      btn.disabled = false;
+      btn.textContent = '✨ Generate with AI';
+      var existingErr = row.querySelector('.ai-error');
+      if(existingErr) existingErr.remove();
+      var errEl = document.createElement('div');
+      errEl.className = 'ai-error';
+      errEl.textContent = err;
+      row.appendChild(errEl);
+    }).catch(function(){
+      btn.disabled = false;
+      btn.textContent = '✨ Generate with AI';
+    });
+  });
+
+  document.getElementById('calendar').addEventListener('click', function(ev){
+    if(ev.target.matches('[data-ai-copy]')){
+      var text = ev.target.getAttribute('data-text') || '';
+      if(navigator.clipboard && navigator.clipboard.writeText){
+        navigator.clipboard.writeText(text).catch(function(){});
+      }
+      ev.target.textContent = 'Copied!';
+      setTimeout(function(){ ev.target.textContent = 'Copy'; }, 1500);
+    } else if(ev.target.matches('[data-ai-close]')){
+      var row = ev.target.closest('[data-ai-row]');
+      var idx = row.getAttribute('data-idx');
+      row.innerHTML = '<button class="ai-btn" data-ai-generate data-idx="'+idx+'">&#10024; Generate with AI</button>';
+    }
+  });
 
   var hidePastPref = false;
   try{ hidePastPref = localStorage.getItem('mm_cal_hide_past') === '1'; }catch(e){}
