@@ -25991,8 +25991,8 @@ function openMarketingPlanForm(id){
 // reload never republishes unchanged data) so this only ever fires when
 // Marketing Plan/Calendar data itself actually changed — never on an
 // unrelated save (editing a client, a trip, anything else).
-var MKT_CAL_PUBLISH_URL = ''; // e.g. 'https://milesman-auth.vercel.app/api/marketing-calendar-publish' — set once that endpoint is deployed
-var MKT_CAL_PUBLISH_SECRET = ''; // must match MKT_CAL_PUBLISH_SECRET set on the Vercel project
+var MKT_CAL_PUBLISH_URL = 'https://milesman-auth.vercel.app/api/marketing-calendar-publish';
+var MKT_CAL_PUBLISH_SECRET = 'mktcal12345test'; // must match MKT_CAL_PUBLISH_SECRET set on the Vercel project
 var _mktCalPublishTimer = null;
 function scheduleMarketingCalendarPublish(){
   if(!MKT_CAL_PUBLISH_URL || !MKT_CAL_PUBLISH_SECRET) return; // not configured yet
