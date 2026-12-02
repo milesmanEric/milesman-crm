@@ -1,13 +1,4 @@
 {
-  "generatedAt": "2026-12-02T15:06:11.690Z",
-  "items": [
-    {
-      "title": "TEST ITEM - deploy verification",
-      "channel": "Email",
-      "targetGroup": "Test",
-      "date": "2026-12-02",
-      "status": "Planned",
-      "notes": "temporary test, will be cleared"
-    }
-  ]
+  "generatedAt": "2026-12-02T15:06:24.430Z",
+  "items": []
 }
