@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-02T15:11:08.504Z",
+  "generatedAt": "2026-12-02T15:13:30.283Z",
   "items": [
     {
       "title": "Speaking engagments",
@@ -398,6 +398,14 @@
       "channel": "Other",
       "targetGroup": "Past Clients",
       "date": "2026-11-24",
+      "status": "Planned",
+      "notes": ""
+    },
+    {
+      "title": "How to live for free - Chase Sapphire Reserve Offers",
+      "channel": "Social Media",
+      "targetGroup": "General/All Clients",
+      "date": "2026-12-03",
       "status": "Planned",
       "notes": ""
     }
