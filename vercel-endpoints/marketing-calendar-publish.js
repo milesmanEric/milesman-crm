@@ -1,4 +1,5 @@
-// Miles Man CRM — Marketing Calendar public share link: publish endpoint.
+// Miles Man CRM — Marketing Calendar public share link: publish + AI-draft
+// endpoint.
 //
 // WHY THIS EXISTS: marketing-calendar-view.html (in the main milesman-crm
 // repo, served by GitHub Pages) is a public, no-login read-only page that
@@ -14,6 +15,21 @@
 // in index.html), and this endpoint commits it to the repo on the app's
 // behalf.
 //
+// Two unrelated jobs share this one file (routed by the `op` query param)
+// purely to stay under Vercel Hobby's 12-Serverless-Function cap — same
+// reason api/x.js/api/facebook.js/api/wordpress.js are each one file:
+//   (no op param) — publish: CRM -> GitHub (above).
+//   ?op=generate  — the public page's "Generate with AI" button. Since the
+//     page is public with no login, this is gated by a separate access
+//     code (MKT_CAL_AI_CODE) rather than the CRM's own publish secret, so
+//     the two audiences (the CRM app vs. anyone with the share link) are
+//     never checked against the same value. A validated request is
+//     forwarded to api/claude-messages.js (same proxy the CRM's own
+//     Marketing Plan "✨" button already uses — holds ANTHROPIC_API_KEY)
+//     rather than re-implementing the Claude call here, so there's only
+//     ever one place holding that key and one place that knows which
+//     model it calls.
+//
 // WHERE THIS GOES: copy to api/marketing-calendar-publish.js in the
 // milesman-auth Vercel project (same project as api/drive-token.js,
 // api/mailchimp.js, etc.).
@@ -28,25 +44,31 @@
 //
 // REQUIRED VERCEL ENV VARS (Project Settings -> Environment Variables):
 //   MKT_CAL_PUBLISH_SECRET — any random string you pick. Must match the
-//     MKT_CAL_PUBLISH_SECRET constant set in index.html (currently
-//     blank — fill in the same value in both places). This is the only
-//     thing standing between this endpoint and anyone on the internet
-//     overwriting the public Marketing Calendar file — it does not need
-//     to be fancy, just not guessable and not committed anywhere public
-//     other than this one env var.
+//     MKT_CAL_PUBLISH_SECRET constant set in index.html. This is the only
+//     thing standing between the publish half of this endpoint and
+//     anyone on the internet overwriting the public Marketing Calendar
+//     file — it does not need to be fancy, just not guessable and not
+//     committed anywhere public other than this one env var.
 //   GITHUB_TOKEN — a GitHub Personal Access Token (fine-grained, scoped
 //     to ONLY the milesmanEric/milesman-crm repo, with just "Contents:
 //     Read and write" permission — nothing broader) belonging to an
 //     account that can push to that repo.
+//   MKT_CAL_AI_CODE — a short code you give to whoever you want to be
+//     able to use "Generate with AI" on the public share link. Anyone who
+//     knows it can trigger a (paid) Claude API call, so keep it to people
+//     you trust, and change it here any time without touching anything
+//     else. If this is left unset, the generate button simply always
+//     fails with server_not_configured rather than silently allowing
+//     unrestricted use.
 //
-// No vercel.json rewrite needed — index.html calls this endpoint's own
-// path directly (no legacy URL to preserve, unlike tiktok.js's two
-// merged halves).
+// No vercel.json rewrite needed for either half — callers hit this
+// endpoint's own path directly (with or without ?op=generate).
 
 const GITHUB_OWNER = 'milesmanEric';
 const GITHUB_REPO = 'milesman-crm';
 const GITHUB_BRANCH = 'main';
 const DATA_FILE_PATH = 'marketing-calendar-data.json';
+const CLAUDE_MESSAGES_URL = 'https://milesman-auth.vercel.app/api/claude-messages';
 
 module.exports = async (req, res) => {
   res.setHeader('Access-Control-Allow-Origin', 'https://milesmaneric.github.io');
@@ -56,6 +78,13 @@ module.exports = async (req, res) => {
   if (req.method === 'OPTIONS') { res.status(200).end(); return; }
   if (req.method !== 'POST') { res.status(405).json({ error: 'method_not_allowed' }); return; }
 
+  if (req.query && req.query.op === 'generate') {
+    return handleGenerate(req, res);
+  }
+  return handlePublish(req, res);
+};
+
+async function handlePublish(req, res) {
   const expectedSecret = process.env.MKT_CAL_PUBLISH_SECRET;
   const githubToken = process.env.GITHUB_TOKEN;
   if (!expectedSecret || !githubToken) {
@@ -127,4 +156,58 @@ module.exports = async (req, res) => {
   } catch (e) {
     res.status(500).json({ error: 'proxy_error', error_description: e.message });
   }
-};
+}
+
+async function handleGenerate(req, res) {
+  const expectedCode = process.env.MKT_CAL_AI_CODE;
+  if (!expectedCode) {
+    res.status(500).json({ error: 'server_not_configured', error_description: 'MKT_CAL_AI_CODE is not set on this Vercel project.' });
+    return;
+  }
+
+  const body = req.body || {};
+  if (body.code !== expectedCode) {
+    res.status(401).json({ error: 'invalid_code' });
+    return;
+  }
+
+  const item = body.item || {};
+  const title = String(item.title || '').slice(0, 300);
+  const channel = String(item.channel || '').slice(0, 100);
+  const targetGroup = String(item.targetGroup || '').slice(0, 100);
+  const notes = String(item.notes || '').slice(0, 2000);
+  if (!title) {
+    res.status(400).json({ error: 'missing_title', error_description: 'item.title is required.' });
+    return;
+  }
+
+  const userPrompt = 'Title: ' + title + '\nChannel: ' + (channel || '(unspecified)') +
+    '\nTarget group: ' + (targetGroup || 'General/All Clients') +
+    '\nExisting notes: ' + (notes || '(none)');
+
+  try {
+    const claudeResp = await fetch(CLAUDE_MESSAGES_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        system: 'You are a marketing copywriter for a small travel/cruise agency (Miles Man Travel). Given one item from the agency\'s marketing calendar, write ready-to-use marketing copy appropriate to its channel ("' + (channel || 'General') + '"), aimed at the target group "' + (targetGroup || 'General/All Clients') + '". Be specific and ready-to-use, not generic filler — reference cruises/travel where it fits naturally. Plain text only, no markdown formatting.',
+        messages: [{ role: 'user', content: userPrompt }]
+      })
+    });
+    const claudeData = await claudeResp.json();
+    if (!claudeResp.ok || claudeData.error) {
+      const desc = (claudeData && (claudeData.error && claudeData.error.message || claudeData.error_description)) || `Claude proxy returned ${claudeResp.status}`;
+      res.status(502).json({ error: 'generate_failed', error_description: String(desc).slice(0, 300) });
+      return;
+    }
+    const block = (claudeData.content || []).find((b) => b.type === 'text');
+    const text = block ? block.text : '';
+    if (!text) {
+      res.status(502).json({ error: 'generate_failed', error_description: 'No draft text returned.' });
+      return;
+    }
+    res.status(200).json({ success: true, text });
+  } catch (e) {
+    res.status(500).json({ error: 'proxy_error', error_description: e.message });
+  }
+}
