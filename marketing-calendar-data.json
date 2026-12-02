@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-02T15:40:43.478Z",
+  "generatedAt": "2026-12-02T15:40:55.227Z",
   "items": [
     {
       "title": "Speaking engagments",
@@ -68,8 +68,8 @@
     {
       "title": "Referral Push: \"Refer a Friend\" Reminder to Past Clients",
       "channel": "Referral Push",
-      "targetGroup": "",
-      "date": "2026-09-07",
+      "targetGroup": "General/All Clients",
+      "date": "2026-12-23",
       "status": "Planned",
       "notes": ""
     },
