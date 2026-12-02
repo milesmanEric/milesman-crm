@@ -13843,15 +13843,15 @@ function renderReports(){
       '<div id="rpt-cert-results"><div class="empty" style="padding:40px">Click Run Report to list every unredeemed referral certificate</div></div>')
     : activeTab==='points' ?
       ('<div class="field full" style="margin-bottom:14px">'+
-        '<label>Travelers <span class="hint" style="text-transform:none;font-weight:400">(pick every traveler whose points you want combined)</span></label>'+
-        (db.clients.length ? '<input type="text" id="rpt-pts-search" placeholder="Search names..." autocomplete="off" style="margin-bottom:8px;max-width:280px">' : '')+
+        '<label>Travelers <span class="hint" style="text-transform:none;font-weight:400">(pick every paying client whose points you want combined)</span></label>'+
+        (db.clients.some(function(c){return c.isPayingClient;}) ? '<input type="text" id="rpt-pts-search" placeholder="Search names..." autocomplete="off" style="margin-bottom:8px;max-width:280px">' : '')+
         '<div style="border:1px solid #e5e7eb;border-radius:8px;padding:10px;max-height:200px;overflow-y:auto;background:#fafafa">'+
-          ([...db.clients].sort(function(a,b){return (a.name||'').toLowerCase().localeCompare((b.name||'').toLowerCase());}).map(function(c){
+          (db.clients.filter(function(c){return c.isPayingClient;}).sort(function(a,b){return (a.name||'').toLowerCase().localeCompare((b.name||'').toLowerCase());}).map(function(c){
             return '<label class="rpt-pts-row" data-name="'+escHtml((c.name||'').toLowerCase())+'" style="display:flex;align-items:center;gap:8px;padding:4px 0;font-size:13px;cursor:pointer">'+
               '<input type="checkbox" class="rpt-pts-client-cb" value="'+c.id+'" style="width:14px;height:14px">'+
               '<span>'+escHtml(c.name)+'</span>'+
             '</label>';
-          }).join('') || '<div style="color:#aaa;font-size:12px">No clients yet</div>')+
+          }).join('') || '<div style="color:#aaa;font-size:12px">No paying clients yet</div>')+
           '<div id="rpt-pts-no-matches" style="color:#aaa;font-size:12px;display:none">No travelers match that search</div>'+
         '</div>'+
       '</div>'+
