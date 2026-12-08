@@ -13246,13 +13246,13 @@ function checkForUpcomingBirthdays(){
   }
 }
 // Same "auto-prepared draft, never auto-sent" pattern as
-// checkForUpcomingBirthdays() above — once a trip is exactly one day from
+// checkForUpcomingBirthdays() above — once a trip is exactly two days from
 // departing, this creates one Planner task (due today, so it surfaces right
 // away in Today & Overdue) whose description holds the filled
 // 'pretripwellwishes' TEMPLATES entry, ready to copy into an email to
 // whichever client(s) are on that trip. db.autoTaskMarkers.pretrip (a Set,
 // see getAutoTaskMarkerSet()) is the dedupe guard — without it this would re-fire every
-// 5 minutes for the entire day the trip departs tomorrow.
+// 5 minutes for the entire day the trip is two days out.
 //
 // Some trips are entered as several separate trip records sharing the same
 // client(s) and Departure Date — e.g. each flight leg as its own record
@@ -13264,12 +13264,12 @@ function checkForUpcomingBirthdays(){
 // a second task either.
 function checkForUpcomingTripDepartures(){
   var notifiedSet = getAutoTaskMarkerSet('pretrip');
-  var tomorrow = addDaysToDateStr(today(), 1);
+  var twoDaysOut = addDaysToDateStr(today(), 2);
   var tpl = TEMPLATES.find(function(t){return t.id==='pretripwellwishes';});
   var groups = {};
   db.trips.forEach(function(t){
     if(!t.departDate || t.status==='Cancelled' || isNonTravelIncomeTrip(t)) return;
-    if(t.departDate!==tomorrow) return;
+    if(t.departDate!==twoDaysOut) return;
     var clientIds = [t.clientId].concat(t.clientIds||[]).filter(Boolean);
     if(!clientIds.length) return;
     var key = clientIds.slice().sort().join(',')+'|'+t.departDate;
@@ -13296,7 +13296,7 @@ function checkForUpcomingTripDepartures(){
       title:'Pre-trip well-wishes — '+(primary.clientName||clients.map(function(c){return c.name;}).join(', ')),
       dueDate:today(), done:false, clientId:primary.clientId, clientIds:(primary.clientIds||[]), vendorId:'', tripId:primary.id,
       completionNoteType:'General',
-      desc:'Trip departs tomorrow ('+fmtDate(primary.departDate)+'). Suggested email:\n\nSubject: '+(tpl?tpl.subject:'')+'\n\n'+filledBody+'\n\n'+itineraryText+multiNote,
+      desc:'Trip departs in 2 days ('+fmtDate(primary.departDate)+'). Suggested email:\n\nSubject: '+(tpl?tpl.subject:'')+'\n\n'+filledBody+'\n\n'+itineraryText+multiNote,
       createdAt: today()
     });
     notifiedSet.add(key);
