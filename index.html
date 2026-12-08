@@ -1658,7 +1658,7 @@ const DEFAULT_BOOKMARKS = [
   {name:'AwardWallet', url:'https://www.awardwallet.com', category:'Award Tools', audience:'Travel Agent', notes:'tracks client mileage/points balances across programs'}
 ];
 
-let db = {clients:[],trips:[],vendors:[],bizVendors:[],communities:[],corporateClients:[],planner:[],bookmarks:[],savedReports:[],groups:[],marketingPlan:[],pendingImportMatches:[],discardedImportSigs:[],pendingTravelerMatches:[],auditionTrips:[],jetpackRemovalQueue:[],payments:[],surveyResponses:[],reportTotals:{}};
+let db = {clients:[],trips:[],vendors:[],bizVendors:[],communities:[],corporateClients:[],planner:[],bookmarks:[],savedReports:[],groups:[],marketingPlan:[],pendingImportMatches:[],discardedImportSigs:[],pendingTravelerMatches:[],auditionTrips:[],jetpackRemovalQueue:[],payments:[],surveyResponses:[],reportTotals:{},autoTaskMarkers:{}};
 // Diagnostic tracer for the repeated data-wipe incidents (Sept 1/2/4) —
 // db.clients/db.trips have gone empty in memory mid-session for a reason
 // never caught in the act, only ever inferred afterward from Drive backup
@@ -2625,6 +2625,9 @@ async function loadDB(){
     db.jetpackRemovalQueue=Array.isArray(d.jetpackRemovalQueue)?d.jetpackRemovalQueue:[];
     db.surveyResponses=Array.isArray(d.surveyResponses)?d.surveyResponses:[];
     db.auditionTrips=Array.isArray(d.auditionTrips)?d.auditionTrips:[];
+    // Dedupe markers for the auto-created Planner reminders — see
+    // getAutoTaskMarkerSet() for why these live in db, not localStorage.
+    db.autoTaskMarkers=(d.autoTaskMarkers && typeof d.autoTaskMarkers==='object' && !Array.isArray(d.autoTaskMarkers))?d.autoTaskMarkers:{};
     // Always normalize client names to 'Last, First' format on every load
     // (safe to run repeatedly since it skips names that already have a comma)
     var migrated=0;
@@ -5170,7 +5173,9 @@ async function driveRestore(){
         jetpackRemovalQueue:Array.isArray(d.jetpackRemovalQueue)?d.jetpackRemovalQueue:[],
         payments:Array.isArray(d.payments)?d.payments:[],
         surveyResponses:Array.isArray(d.surveyResponses)?d.surveyResponses:[],
-        auditionTrips:Array.isArray(d.auditionTrips)?d.auditionTrips:[]
+        auditionTrips:Array.isArray(d.auditionTrips)?d.auditionTrips:[],
+        // Restored together with the planner tasks they guard — see getAutoTaskMarkerSet().
+        autoTaskMarkers:(d.autoTaskMarkers && typeof d.autoTaskMarkers==='object' && !Array.isArray(d.autoTaskMarkers))?d.autoTaskMarkers:{}
       };
       instrumentDbWipeTracing();
       var _compRestored = applyComplianceFromBackup(d);
@@ -5329,7 +5334,9 @@ async function secureSyncRestore(){
         jetpackRemovalQueue:Array.isArray(d.jetpackRemovalQueue)?d.jetpackRemovalQueue:[],
         payments:Array.isArray(d.payments)?d.payments:[],
         surveyResponses:Array.isArray(d.surveyResponses)?d.surveyResponses:[],
-        auditionTrips:Array.isArray(d.auditionTrips)?d.auditionTrips:[]
+        auditionTrips:Array.isArray(d.auditionTrips)?d.auditionTrips:[],
+        // Restored together with the planner tasks they guard — see getAutoTaskMarkerSet().
+        autoTaskMarkers:(d.autoTaskMarkers && typeof d.autoTaskMarkers==='object' && !Array.isArray(d.autoTaskMarkers))?d.autoTaskMarkers:{}
       };
       instrumentDbWipeTracing();
       var _compRestored = applyComplianceFromBackup(d);
@@ -13151,6 +13158,43 @@ function autoUpdateTripStatusesByDate(){
   }
 }
 
+// Dedupe markers for the four auto-created Planner reminders below
+// (birthday outreach, pre-trip well-wishes, post-trip survey, payment due)
+// live INSIDE db.autoTaskMarkers[kind], not in localStorage, so they are
+// backed up and restored together with the tasks they guard. They used to
+// be localStorage Sets, which Restore from Google Drive / Secure Sync: Load
+// never touch: on 4 Dec 2026 a Drive restore ran ~40s after a pre-trip task
+// was created, replaced the Planner with an older backup that didn't have
+// the task yet, but left the localStorage marker behind, so every later
+// check skipped that trip and the task was never re-created. Now a restored
+// backup that predates a task also predates its marker, and the next
+// 5-minute check re-creates it.
+//
+// The first call for each kind migrates that kind's legacy localStorage Set
+// into db (so nothing already created re-fires), and only deletes the
+// legacy key once that migrated copy has actually been saved.
+var AUTO_TASK_LEGACY_LS_KEYS = {
+  birthday90:'mm_birthday90_notified',
+  pretrip:'mm_pretrip_notified',
+  posttrip:'mm_posttrip_notified',
+  paymentdue3:'mm_paymentdue3_notified'
+};
+function getAutoTaskMarkerSet(kind){
+  if(!db.autoTaskMarkers || typeof db.autoTaskMarkers!=='object' || Array.isArray(db.autoTaskMarkers)) db.autoTaskMarkers = {};
+  if(!Array.isArray(db.autoTaskMarkers[kind])){
+    var lsKey = AUTO_TASK_LEGACY_LS_KEYS[kind];
+    var legacy = [];
+    try{ legacy = JSON.parse(localStorage.getItem(lsKey)||'[]'); }catch(e){ legacy = []; }
+    db.autoTaskMarkers[kind] = Array.isArray(legacy) ? legacy : [];
+    saveDB().then(function(ok){ if(ok) localStorage.removeItem(lsKey); });
+  }
+  return new Set(db.autoTaskMarkers[kind]);
+}
+function saveAutoTaskMarkerSet(kind, set){
+  if(!db.autoTaskMarkers || typeof db.autoTaskMarkers!=='object') db.autoTaskMarkers = {};
+  db.autoTaskMarkers[kind] = Array.from(set);
+}
+
 // Unlike the three checkForNew*Emails functions above, this needs no
 // Outlook connection — it only reads db.clients.birthdate, so it runs
 // unconditionally on the same timer. There's no server-side/unattended
@@ -13161,13 +13205,11 @@ function autoUpdateTripStatusesByDate(){
 // exactly 90 days out, this creates one Planner task (title/dueDate/
 // clientId, same shape processContactFormRow already uses for its
 // auto-created tasks) whose description holds the filled 'birthday'
-// TEMPLATES entry, ready to copy into an email. `mm_birthday90_notified`
-// (a client-id+year Set in localStorage) is the dedupe guard — without it
+// TEMPLATES entry, ready to copy into an email. db.autoTaskMarkers.birthday90
+// (a client-id+year Set, see getAutoTaskMarkerSet()) is the dedupe guard — without it
 // this would re-fire every 5 minutes for the entire day daysUntil stays at 90.
 function checkForUpcomingBirthdays(){
-  var notified;
-  try{ notified = JSON.parse(localStorage.getItem('mm_birthday90_notified')||'[]'); }catch(e){ notified = []; }
-  var notifiedSet = new Set(notified);
+  var notifiedSet = getAutoTaskMarkerSet('birthday90');
   var todayD = new Date(today()+'T00:00:00');
   var tpl = TEMPLATES.find(function(t){return t.id==='birthday';});
   var created = 0;
@@ -13198,7 +13240,7 @@ function checkForUpcomingBirthdays(){
     created++;
   });
   if(created){
-    localStorage.setItem('mm_birthday90_notified', JSON.stringify(Array.from(notifiedSet)));
+    saveAutoTaskMarkerSet('birthday90', notifiedSet);
     saveDB(); render();
     debugLog('Birthday check: created '+created+' reminder task(s)');
   }
@@ -13208,8 +13250,8 @@ function checkForUpcomingBirthdays(){
 // departing, this creates one Planner task (due today, so it surfaces right
 // away in Today & Overdue) whose description holds the filled
 // 'pretripwellwishes' TEMPLATES entry, ready to copy into an email to
-// whichever client(s) are on that trip. `mm_pretrip_notified` (a Set in
-// localStorage) is the dedupe guard — without it this would re-fire every
+// whichever client(s) are on that trip. db.autoTaskMarkers.pretrip (a Set,
+// see getAutoTaskMarkerSet()) is the dedupe guard — without it this would re-fire every
 // 5 minutes for the entire day the trip departs tomorrow.
 //
 // Some trips are entered as several separate trip records sharing the same
@@ -13221,9 +13263,7 @@ function checkForUpcomingBirthdays(){
 // so a trip record added later into an already-notified group doesn't spawn
 // a second task either.
 function checkForUpcomingTripDepartures(){
-  var notified;
-  try{ notified = JSON.parse(localStorage.getItem('mm_pretrip_notified')||'[]'); }catch(e){ notified = []; }
-  var notifiedSet = new Set(notified);
+  var notifiedSet = getAutoTaskMarkerSet('pretrip');
   var tomorrow = addDaysToDateStr(today(), 1);
   var tpl = TEMPLATES.find(function(t){return t.id==='pretripwellwishes';});
   var groups = {};
@@ -13263,7 +13303,7 @@ function checkForUpcomingTripDepartures(){
     created++;
   });
   if(created){
-    localStorage.setItem('mm_pretrip_notified', JSON.stringify(Array.from(notifiedSet)));
+    saveAutoTaskMarkerSet('pretrip', notifiedSet);
     saveDB(); render();
     debugLog('Pre-trip well-wishes check: created '+created+' reminder task(s)');
   }
@@ -13273,17 +13313,15 @@ function checkForUpcomingTripDepartures(){
 // past its return date, this creates one Planner task (due today, so it
 // surfaces right away in Today & Overdue) whose description holds the
 // filled 'posttripsurvey' TEMPLATES entry (including that client's
-// prefilled {{surveyLink}}), ready to copy into an email. `mm_posttrip_notified`
-// (a Set in localStorage) is the dedupe guard — without it this would
+// prefilled {{surveyLink}}), ready to copy into an email. db.autoTaskMarkers.posttrip
+// (a Set, see getAutoTaskMarkerSet()) is the dedupe guard — without it this would
 // re-fire every 5 minutes for the entire day after the trip returns.
 //
 // Same client(s)+Return Date grouping as checkForUpcomingTripDepartures()
 // above, for the same reason — several trip records can represent one real
 // trip, and should still only produce one survey task between them.
 function checkForTripReturns(){
-  var notified;
-  try{ notified = JSON.parse(localStorage.getItem('mm_posttrip_notified')||'[]'); }catch(e){ notified = []; }
-  var notifiedSet = new Set(notified);
+  var notifiedSet = getAutoTaskMarkerSet('posttrip');
   var yesterday = addDaysToDateStr(today(), -1);
   var tpl = TEMPLATES.find(function(t){return t.id==='posttripsurvey';});
   var groups = {};
@@ -13318,7 +13356,7 @@ function checkForTripReturns(){
     created++;
   });
   if(created){
-    localStorage.setItem('mm_posttrip_notified', JSON.stringify(Array.from(notifiedSet)));
+    saveAutoTaskMarkerSet('posttrip', notifiedSet);
     saveDB(); render();
     debugLog('Post-trip survey check: created '+created+' reminder task(s)');
   }
@@ -13341,16 +13379,14 @@ function checkForTripReturns(){
 // guessed at (e.g. backed into from the total price minus the deposit);
 // the email just doesn't mention a number for those.
 //
-// `mm_paymentdue3_notified` (a Set in localStorage, keyed by trip id +
+// db.autoTaskMarkers.paymentdue3 (a Set, see getAutoTaskMarkerSet(), keyed by trip id +
 // payment type + due date) is the dedupe guard — without it this would
 // re-fire every 5 minutes for the entire day daysUntil stays at 3, and
 // keying on the due date too (not just trip+type) means editing a due
 // date later correctly re-notifies rather than staying silently stuck
 // on whichever date it first fired for.
 function checkForUpcomingPaymentsDue(){
-  var notified;
-  try{ notified = JSON.parse(localStorage.getItem('mm_paymentdue3_notified')||'[]'); }catch(e){ notified = []; }
-  var notifiedSet = new Set(notified);
+  var notifiedSet = getAutoTaskMarkerSet('paymentdue3');
   var todayD = new Date(today()+'T00:00:00');
   var tpl = TEMPLATES.find(function(t){return t.id==='paymentdue';});
 
@@ -13409,7 +13445,7 @@ function checkForUpcomingPaymentsDue(){
   });
 
   if(created){
-    localStorage.setItem('mm_paymentdue3_notified', JSON.stringify(Array.from(notifiedSet)));
+    saveAutoTaskMarkerSet('paymentdue3', notifiedSet);
     saveDB(); render();
     debugLog('Payment due check: created '+created+' reminder task(s)');
   }
