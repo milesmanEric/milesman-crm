@@ -24097,19 +24097,18 @@ function openTripForm(id){
       '<span class="open-client" data-id="'+c.id+'" style="color:#2563eb;cursor:pointer;font-size:11px;text-decoration:underline;white-space:nowrap">View</span>'+
     '</div>';
   }).join('');
-  // Every OTHER trip, for grouping separate trip records that are really one
-  // bigger multi-city vacation (e.g. a NYC leg + a Paris leg) — linking is
-  // kept in sync on both sides by saveTrip(), so checking a trip here also
+  // Every OTHER trip belonging to the SAME client(s) currently on this
+  // trip, for grouping separate trip records that are really one bigger
+  // multi-city vacation (e.g. a NYC leg + a Paris leg) — linking is kept
+  // in sync on both sides by saveTrip(), so checking a trip here also
   // adds this trip to *its* Linked Trips list, and unchecking removes it
-  // from both.
-  const linkedTripChecks=[...db.trips].filter(function(t){return t.id!==id;}).sort(function(a,b){return (a.clientName||'').toLowerCase().localeCompare((b.clientName||'').toLowerCase());}).map(function(t){
-    var checked=(d.linkedTripIds||[]).includes(t.id)?'checked':'';
-    var label=[t.destination||'(no destination)',t.departDate||'',t.clientName||''].filter(Boolean).join(' — ');
-    return '<label class="trip-link-row" data-search="'+escHtml(label.toLowerCase())+'" style="display:flex;align-items:center;gap:8px;padding:4px 0;font-size:13px;cursor:pointer">'+
-      '<input type="checkbox" class="trip-link-cb" value="'+t.id+'" '+checked+' style="width:14px;height:14px">'+
-      '<span>'+escHtml(label)+'</span>'+
-    '</label>';
-  }).join('');
+  // from both. Filtered to this client to keep the list useful once there
+  // are many trips on file; an already-linked trip always stays visible
+  // and checked even if it no longer matches (e.g. the client selection
+  // changed after linking), same "never silently drop an existing
+  // selection" precedent as payingClientPicklist()'s already-linked guard.
+  const initialLinkClientIds = [initCid].concat(d.clientIds||[]).filter(Boolean);
+  const linkedTripChecks = linkedTripsListHtml(id, initialLinkClientIds, d.linkedTripIds||[]);
   // Which named Group (db.groups, distinct from the Linked Trips cluster
   // above) this trip currently belongs to, if any — a group's tripIds is
   // every individual trip id from every collapsed unit added to it (see
@@ -24144,10 +24143,10 @@ function openTripForm(id){
         '</div>'+
         '<button type="button" class="cancel-btn" id="trip-run-points-report" style="margin-top:8px;color:#2563eb;border-color:#2563eb">&#128202; Run Combined Points Report for This Trip\'s Clients</button>'+
       '</div>'+
-      '<div class="field full"><label>Linked Trips <span class="hint" style="text-transform:none;font-weight:400">(other trip records that are part of the same overall vacation, e.g. a multi-city itinerary)</span></label>'+
-        (linkedTripChecks ? '<input type="text" id="trip-link-search" placeholder="Search trips..." autocomplete="off" style="margin-bottom:6px">' : '')+
+      '<div class="field full"><label>Linked Trips <span class="hint" style="text-transform:none;font-weight:400">(other trip records for this same client that are part of the same overall vacation, e.g. a multi-city itinerary)</span></label>'+
+        '<input type="text" id="trip-link-search" placeholder="Search trips..." autocomplete="off" style="margin-bottom:6px">'+
         '<div id="trip-link-list" style="border:1px solid #e5e7eb;border-radius:8px;padding:10px;max-height:180px;overflow-y:auto;background:#fafafa">'+
-          (linkedTripChecks || '<div style="color:#aaa;font-size:12px">No other trips yet</div>')+
+          linkedTripChecks+
         '</div>'+
       '</div>'+
       fld('Origin',inp('tor','text',d.origin,'e.g. JFK'))+fld('Destination',inp('tde','text',d.destination,'e.g. Tokyo, Japan'))+
@@ -24209,6 +24208,7 @@ function openTripForm(id){
     var linkWrap = document.getElementById('trip-view-client-link');
     linkWrap.innerHTML = selected ? '<span class="open-client" data-id="'+selected.id+'" style="color:#2563eb;cursor:pointer;text-decoration:underline;font-size:12px">View '+escHtml(selected.name)+' &rarr;</span>' : '';
     bindTripOpenClientLinks();
+    refreshLinkedTripsList();
   });
   $('tcr').addEventListener('change',function(){
     document.getElementById('tship').innerHTML = shipOptionsHtml(this.value,'');
@@ -24238,14 +24238,10 @@ function openTripForm(id){
     });
   });
   var tripLinkSearch = document.getElementById('trip-link-search');
-  if(tripLinkSearch){
-    tripLinkSearch.addEventListener('input', function(){
-      var q = this.value.toLowerCase().trim();
-      document.querySelectorAll('.trip-link-row').forEach(function(row){
-        row.style.display = (!q || row.dataset.search.indexOf(q)!==-1) ? 'flex' : 'none';
-      });
-    });
-  }
+  tripLinkSearch.addEventListener('input', applyLinkedTripSearchFilter);
+  document.querySelectorAll('.trip-client-cb').forEach(function(cb){
+    cb.addEventListener('change', function(){ refreshLinkedTripsList(); });
+  });
   bindTripBalanceListeners();
   bindBookedTripDetailsListeners();
   bindDiscountOtherToggle('tdis');
@@ -24255,6 +24251,53 @@ function openTripForm(id){
   var runPtsBtn = document.getElementById('trip-run-points-report');
   if(runPtsBtn) runPtsBtn.addEventListener('click', function(){ runCombinedPointsReportForTripClients(); });
   $('modal').scrollTop = 0;
+
+  // Nested so it can close over this call's own `id` (the trip currently
+  // being edited, or undefined when adding a new one) without needing it
+  // threaded through every caller — rebuilds the Linked Trips list from
+  // scratch, keyed off whatever client(s) are selected in the form RIGHT
+  // NOW (not the last-saved trip record), and re-applies the search box's
+  // current filter text so a search in progress doesn't appear to reset.
+  function refreshLinkedTripsList(){
+    var listEl = document.getElementById('trip-link-list');
+    if(!listEl) return;
+    var checkedIds = Array.from(listEl.querySelectorAll('.trip-link-cb:checked')).map(function(cb){return cb.value;});
+    listEl.innerHTML = linkedTripsListHtml(id, tripClientIdsFromForm(), checkedIds);
+    applyLinkedTripSearchFilter();
+  }
+}
+function applyLinkedTripSearchFilter(){
+  var searchEl = document.getElementById('trip-link-search');
+  var q = searchEl ? searchEl.value.toLowerCase().trim() : '';
+  document.querySelectorAll('.trip-link-row').forEach(function(row){
+    row.style.display = (!q || row.dataset.search.indexOf(q)!==-1) ? 'flex' : 'none';
+  });
+}
+// Every other trip for exactly the client(s) in `relevantClientIds`
+// (normally the trip form's own current Client + checked Additional
+// Clients — see tripClientIdsFromForm()), excluding `excludeId` (the trip
+// being edited). A trip already in `checkedIds` is always included and
+// pre-checked regardless of whether it still matches — the same "never
+// silently drop an existing selection" precedent as
+// payingClientPicklist()'s already-linked guard — since the client
+// selection can change after two trips were linked.
+function linkedTripsListHtml(excludeId, relevantClientIds, checkedIds){
+  checkedIds = checkedIds || [];
+  var rows = [...db.trips].filter(function(t){
+    if(t.id===excludeId) return false;
+    if(checkedIds.indexOf(t.id)!==-1) return true;
+    if(!relevantClientIds.length) return false;
+    var tripClientIds = [t.clientId].concat(t.clientIds||[]).filter(Boolean);
+    return tripClientIds.some(function(cid){ return relevantClientIds.indexOf(cid)!==-1; });
+  }).sort(function(a,b){return (a.clientName||'').toLowerCase().localeCompare((b.clientName||'').toLowerCase());}).map(function(t){
+    var checked = checkedIds.indexOf(t.id)!==-1 ? 'checked' : '';
+    var label=[t.destination||'(no destination)',t.departDate||'',t.clientName||''].filter(Boolean).join(' — ');
+    return '<label class="trip-link-row" data-search="'+escHtml(label.toLowerCase())+'" style="display:flex;align-items:center;gap:8px;padding:4px 0;font-size:13px;cursor:pointer">'+
+      '<input type="checkbox" class="trip-link-cb" value="'+t.id+'" '+checked+' style="width:14px;height:14px">'+
+      '<span>'+escHtml(label)+'</span>'+
+    '</label>';
+  }).join('');
+  return rows || '<div style="color:#aaa;font-size:12px">'+(relevantClientIds.length ? 'No other trips for this client yet' : 'Select a client above to see their other trips')+'</div>';
 }
 // Rebound every time the trip form's client-related markup changes (initial
 // render, and again whenever the Client <select> changes) rather than bound
@@ -24268,22 +24311,27 @@ function bindTripOpenClientLinks(){
     });
   });
 }
-// The trip form's "Run Combined Points Report" button — reads the live
-// client selections straight out of the form's own DOM (the Client select
-// plus every checked Additional Client), not the last-saved trip record, so
-// it reflects whatever's currently picked even before Save is clicked.
-// Navigates to the Reports page's Combined Points tab and runs the report
-// immediately with exactly those clients, passed explicitly to
+// Every client currently selected in the trip form's own DOM — the Client
+// <select> plus every checked Additional Client checkbox — not the
+// last-saved trip record, so this reflects whatever's picked even before
+// Save is clicked. Shared by the Linked Trips filter and the "Run Combined
+// Points Report" button below.
+function tripClientIdsFromForm(){
+  var ids = [];
+  var tcEl = document.getElementById('tc');
+  if(tcEl && tcEl.value) ids.push(tcEl.value);
+  document.querySelectorAll('.trip-client-cb:checked').forEach(function(cb){ ids.push(cb.value); });
+  return Array.from(new Set(ids));
+}
+// The trip form's "Run Combined Points Report" button — navigates to the
+// Reports page's Combined Points tab and runs the report immediately with
+// exactly the clients tripClientIdsFromForm() returns, passed explicitly to
 // runPointsReport() rather than relying on checkboxes there — the
 // traveler list only shows Paying Clients (see runPointsReport), so a
 // linked client who isn't one would otherwise have no checkbox to check at
 // all and would silently drop out of the report.
 function runCombinedPointsReportForTripClients(){
-  var ids = [];
-  var tcEl = document.getElementById('tc');
-  if(tcEl && tcEl.value) ids.push(tcEl.value);
-  document.querySelectorAll('.trip-client-cb:checked').forEach(function(cb){ ids.push(cb.value); });
-  ids = Array.from(new Set(ids));
+  var ids = tripClientIdsFromForm();
   if(!ids.length){ toast('Select at least one client on this trip first','err'); return; }
   closeModal();
   window._rptActiveTab = 'points';
