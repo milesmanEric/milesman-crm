@@ -13833,6 +13833,7 @@ function renderReports(){
       '<button class="rpt-tab-btn'+(activeTab==='certs'?' active':'')+'" data-tab="certs">Unused Certificates</button>'+
       '<button class="rpt-tab-btn'+(activeTab==='points'?' active':'')+'" data-tab="points">Combined Points</button>'+
       '<button class="rpt-tab-btn'+(activeTab==='hotelcity'?' active':'')+'" data-tab="hotelcity">Hotels by City</button>'+
+      '<button class="rpt-tab-btn'+(activeTab==='baldue'?' active':'')+'" data-tab="baldue">Balance Due</button>'+
       '<button class="rpt-tab-btn'+(activeTab==='ai'?' active':'')+'" data-tab="ai">AI Report</button>'+
       '<button class="rpt-tab-btn'+(activeTab==='survey'?' active':'')+'" data-tab="survey">Survey Results</button>'+
     '</div>'+
@@ -13912,6 +13913,21 @@ function renderReports(){
         '<button class="report-export-btn" id="rpt-pts-export-pdf">Export PDF</button>'+
       '</div>'+
       '<div id="rpt-pts-results"><div class="empty" style="padding:40px">Select at least one traveler above and click Run Report</div></div>')
+    : activeTab==='baldue' ?
+      ('<div class="report-filter">'+
+        '<div><label>Due From</label><input type="date" id="rpt-bd-from"/></div>'+
+        '<div><label>Due To</label><input type="date" id="rpt-bd-to"/></div>'+
+        '<div><label>Client</label>'+searchableSelectWrap('<select id="rpt-bd-client"><option value="">All clients</option>'+
+          [...db.clients].sort(function(a,b){return (a.name||'').toLowerCase().localeCompare((b.name||'').toLowerCase());}).map(function(c){return '<option value="'+c.id+'">'+escHtml(c.name)+'</option>';}).join('')+
+        '</select>','Search clients...')+'</div>'+
+        '<div><label>Supplier</label><input type="text" id="rpt-bd-supplier" placeholder="Any supplier" autocomplete="off"/></div>'+
+        '<div style="display:flex;gap:8px;align-self:flex-end">'+
+          '<button class="report-run-btn" id="rpt-bd-run">Run Report</button>'+
+          '<button class="report-export-btn" id="rpt-bd-export">Export CSV</button>'+
+          '<button class="report-export-btn" id="rpt-bd-export-pdf">Export PDF</button>'+
+        '</div>'+
+      '</div>'+
+      '<div id="rpt-bd-results"><div class="empty" style="padding:40px">Click Run Report to list every upcoming hotel balance, theme park payment and cruise payment date, by client</div></div>')
     : activeTab==='hotelcity' ?
       ('<div class="report-filter">'+
         '<div><label>City</label><input type="text" id="rpt-city-search" placeholder="e.g. Boston" autocomplete="off"/></div>'+
@@ -14004,6 +14020,18 @@ function renderReports(){
         if(noMatchesEl) noMatchesEl.style.display = (rows.length && !anyVisible) ? '' : 'none';
       });
     }
+  } else if(activeTab==='baldue'){
+    document.getElementById('rpt-bd-run').addEventListener('click', function(){
+      runBalanceDueReport();
+      setTimeout(function(){
+        document.querySelectorAll('.rpt-bd-row').forEach(function(row){
+          row.addEventListener('click', function(){ if(row.dataset.tripId) openTripForm(row.dataset.tripId); });
+        });
+      }, 50);
+    });
+    document.getElementById('rpt-bd-supplier').addEventListener('keydown', function(e){ if(e.key==='Enter') document.getElementById('rpt-bd-run').click(); });
+    document.getElementById('rpt-bd-export').addEventListener('click', exportBalanceDueReport);
+    document.getElementById('rpt-bd-export-pdf').addEventListener('click', exportBalanceDueReportPdf);
   } else if(activeTab==='hotelcity'){
     document.getElementById('rpt-city-run').addEventListener('click', function(){
       runHotelCityReport();
@@ -14775,6 +14803,134 @@ function getHotelsByCityReportData(cityQuery, countryQuery){
     return (a.vendorName||'').toLowerCase().localeCompare((b.vendorName||'').toLowerCase()) || (a.propertyName||'').toLowerCase().localeCompare((b.propertyName||'').toLowerCase());
   });
   return rows;
+}
+// ── Balance Due report ──────────────────────────────────────────────────────
+// Every scheduled payment still on the books, grouped by client (clients
+// ordered by their soonest due date; each client's payments in date order),
+// with the supplier shown on every line. Sources match the "payment due"
+// reminder logic above: hotel balances (amount + date), theme park payments
+// (amount + date) and cruise deposit/second deposit/final payment dates.
+// The CRM has no "paid" flag on these entries, so this lists what is
+// SCHEDULED — an already-paid balance stays listed until its due date is
+// cleared or the trip is cancelled. Cruise second/final amounts aren't
+// stored (only dates), so those lines show "—" and are left out of totals.
+function getBalanceDueReportData(opts){
+  opts = opts || {};
+  var items = [];
+  db.trips.forEach(function(t){
+    if(t.status==='Cancelled' || isNonTravelIncomeTrip(t)) return;
+    var bd = t.booked || {};
+    var tripSupplier = REPORT_COLUMNS.supplierName.get(t) || '';
+    function push(dueDate, kind, amount, supplier, detail){
+      if(!dueDate) return;
+      items.push({
+        trip:t, tripId:t.id, clientId:t.clientId||'', clientName:t.clientName||'(No client)',
+        dueDate:dueDate, kind:kind, amount:(amount==null||amount==='')?null:(Number(amount)||0),
+        supplier:supplier||tripSupplier||'', detail:detail||'', destination:t.destination||'', departDate:t.departDate||''
+      });
+    }
+    var cru = bd.cruise || {};
+    var cruiseSupplier = tripSupplier || t.cruiseLine || '';
+    var cruiseDetail = [t.cruiseLine, t.shipName].filter(Boolean).join(' — ');
+    push(cru.depositDueDate, 'Cruise Deposit', cru.depositAmount, cruiseSupplier, cruiseDetail);
+    push(cru.secondDepositDueDate, 'Cruise 2nd Deposit', null, cruiseSupplier, cruiseDetail);
+    push(cru.finalPaymentDueDate, 'Cruise Final Payment', null, cruiseSupplier, cruiseDetail);
+    var parks = Array.isArray(bd.themePark) ? bd.themePark : (bd.themePark && Object.keys(bd.themePark).length ? [bd.themePark] : []);
+    parks.forEach(function(p){
+      push(p.paymentDueDate, 'Theme Park Payment', p.paymentAmount, tripSupplier || p.park || '', p.park||'');
+    });
+    (Array.isArray(bd.hotel) ? bd.hotel : []).forEach(function(h){
+      push(h.balanceDueDate, 'Hotel Balance', h.balanceAmount, h.hotelBrand || tripSupplier, [h.hotelBrand, h.property].filter(Boolean).join(' — '));
+    });
+  });
+  var supTerm = (opts.supplier||'').trim().toLowerCase();
+  items = items.filter(function(i){
+    if(opts.from && i.dueDate < opts.from) return false;
+    if(opts.to && i.dueDate > opts.to) return false;
+    if(opts.clientId && i.trip.clientId!==opts.clientId && (i.trip.clientIds||[]).indexOf(opts.clientId)===-1) return false;
+    if(supTerm && (i.supplier+' '+i.detail).toLowerCase().indexOf(supTerm)===-1) return false;
+    return true;
+  });
+  var byClient = {};
+  items.forEach(function(i){
+    var k = i.clientId || i.clientName;
+    (byClient[k] = byClient[k] || {clientId:i.clientId, clientName:i.clientName, items:[], total:0}).items.push(i);
+  });
+  var groups = Object.keys(byClient).map(function(k){
+    var g = byClient[k];
+    g.items.sort(function(a,b){ return a.dueDate<b.dueDate?-1 : a.dueDate>b.dueDate?1 : 0; });
+    g.total = g.items.reduce(function(sum,i){ return sum + (i.amount||0); }, 0);
+    g.firstDue = g.items[0].dueDate;
+    return g;
+  });
+  groups.sort(function(a,b){ return a.firstDue<b.firstDue?-1 : a.firstDue>b.firstDue?1 : (a.clientName||'').localeCompare(b.clientName||''); });
+  return groups;
+}
+function balanceDueAmountText(i){ return i.amount==null ? '—' : fmtMoney(i.amount); }
+function balanceDueOverdue(i){ return i.dueDate < today(); }
+function runBalanceDueReport(){
+  var container = document.getElementById('rpt-bd-results');
+  if(!container) return;
+  var groups = getBalanceDueReportData({
+    from: document.getElementById('rpt-bd-from').value,
+    to: document.getElementById('rpt-bd-to').value,
+    clientId: (document.getElementById('rpt-bd-client')||{}).value||'',
+    supplier: document.getElementById('rpt-bd-supplier').value
+  });
+  window._balanceDueReportData = groups;
+  if(!groups.length){
+    container.innerHTML = '<div class="empty" style="padding:40px">No scheduled balances match those filters</div>';
+    return;
+  }
+  var grand = groups.reduce(function(s,g){return s+g.total;},0);
+  var count = groups.reduce(function(s,g){return s+g.items.length;},0);
+  container.innerHTML =
+    '<div style="font-size:13px;color:#888;margin-bottom:10px">'+count+' payment'+(count!==1?'s':'')+' across '+groups.length+' client'+(groups.length!==1?'s':'')+' — total with amounts recorded: <strong style="color:#111">'+fmtMoney(grand)+'</strong>. Red dates are past due. Click a row to open the trip.</div>'+
+    groups.map(function(g){
+      return '<div style="margin-bottom:18px">'+
+        '<div style="display:flex;justify-content:space-between;font-weight:700;font-size:14px;margin-bottom:6px"><span>'+escHtml(g.clientName)+'</span><span>'+fmtMoney(g.total)+'</span></div>'+
+        '<div class="tbl-wrap"><table class="report-table"><thead><tr><th>Due Date</th><th>Supplier</th><th>Payment</th><th>Details</th><th>Travel Date</th><th style="text-align:right">Amount</th></tr></thead><tbody>'+
+        g.items.map(function(i){
+          return '<tr class="rpt-bd-row" style="cursor:pointer" data-trip-id="'+i.tripId+'">'+
+            '<td style="white-space:nowrap'+(balanceDueOverdue(i)?';color:#dc2626;font-weight:600':'')+'">'+escHtml(fmtDate(i.dueDate))+'</td>'+
+            '<td>'+escHtml(i.supplier||'—')+'</td>'+
+            '<td>'+escHtml(i.kind)+'</td>'+
+            '<td>'+escHtml(i.detail||i.destination||'—')+'</td>'+
+            '<td style="white-space:nowrap">'+escHtml(i.departDate?fmtDate(i.departDate):'—')+'</td>'+
+            '<td style="text-align:right">'+balanceDueAmountText(i)+'</td>'+
+          '</tr>';
+        }).join('')+
+        '</tbody></table></div></div>';
+    }).join('');
+}
+function exportBalanceDueReport(){
+  var groups = window._balanceDueReportData;
+  if(!groups || !groups.length){ toast('Run the report first','err'); return; }
+  var esc = function(v){ var s=String(v==null?'':v); return s.includes(',')||s.includes('"')||s.includes('\n')?'"'+s.replace(/"/g,'""')+'"':s; };
+  var headers = ['Client','Due Date','Supplier','Payment','Details','Travel Date','Amount'];
+  var rows = [];
+  groups.forEach(function(g){
+    g.items.forEach(function(i){ rows.push([g.clientName, i.dueDate, i.supplier, i.kind, i.detail, i.departDate, i.amount==null?'':i.amount]); });
+  });
+  var csv = [headers].concat(rows).map(function(r){return r.map(esc).join(',');}).join('\n');
+  var b = new Blob([csv],{type:'text/csv'});
+  var a = document.createElement('a'); a.href=URL.createObjectURL(b); a.download='milesman-balance-due-report.csv'; a.click();
+  toast('Report exported ✓');
+}
+function balanceDueReportPdfTable(groups){
+  return groups.map(function(g){
+    return '<div style="font-size:14px;font-weight:700;margin:16px 0 6px">'+escHtml(g.clientName)+' — '+fmtMoney(g.total)+'</div>'+
+      '<table><thead><tr><th>Due Date</th><th>Supplier</th><th>Payment</th><th>Details</th><th style="text-align:right">Amount</th></tr></thead><tbody>'+
+      g.items.map(function(i){
+        return '<tr><td>'+escHtml(fmtDate(i.dueDate))+'</td><td>'+escHtml(i.supplier||'—')+'</td><td>'+escHtml(i.kind)+'</td><td>'+escHtml(i.detail||'—')+'</td><td style="text-align:right">'+balanceDueAmountText(i)+'</td></tr>';
+      }).join('')+'</tbody></table>';
+  }).join('');
+}
+async function exportBalanceDueReportPdf(){
+  var groups = window._balanceDueReportData;
+  if(!groups || !groups.length){ toast('Run the report first','err'); return; }
+  var grand = groups.reduce(function(s,g){return s+g.total;},0);
+  await downloadReportAsPdf('Balance Due by Client', 'Total with amounts recorded: '+fmtMoney(grand), balanceDueReportPdfTable(groups), 'milesman-balance-due-report.pdf');
 }
 function runHotelCityReport(){
   var container = document.getElementById('rpt-city-results');
