@@ -22398,6 +22398,7 @@ function hotelBrandFieldWithAddBtnHtml(selectHtml, addBtnClass){
 function hotelEntryRowInnerHtml(entry){
   entry = entry || {};
   return '<div style="display:flex;justify-content:flex-end;gap:14px;margin-bottom:4px">'+
+      '<button type="button" class="hotel-entry-portal-btn" title="Opens the Marriott travel-agent portal and copies a ready-made booking request for Claude (Marriott, Ritz-Carlton and W Hotels)" style="background:none;border:none;color:#2563eb;cursor:pointer;font-size:12px">&#127976; Book at Marriott Portal</button>'+
       '<button type="button" class="hotel-entry-voucher-btn" style="background:none;border:none;color:#2563eb;cursor:pointer;font-size:12px">&#129534; Net Rate Voucher</button>'+
       '<button type="button" class="del-hotel-entry-btn" style="background:none;border:none;color:#dc2626;cursor:pointer;font-size:12px">&#128465;&#65039; Remove</button>'+
     '</div>'+
@@ -22587,6 +22588,73 @@ async function createNetRateHotelVoucher(row){
   }catch(e){
     debugLog('Hotel voucher PDF generation failed: '+e.message);
     toast((copied?'Voucher copied — paste into an email (Ctrl+V). ':'')+'PDF generation failed: '+e.message,'err');
+  }
+}
+// "Book at Marriott Portal" — opens the Marriott travel-agent portal in a new
+// tab and copies a ready-made booking request (client, hotel, dates, notes)
+// to the clipboard. Paste it to Claude with Claude in Chrome connected and it
+// fills in the portal's booking form from the trip. Nothing is auto-submitted
+// and no credentials are involved: the agent logs in themselves (or relies on
+// an already-signed-in Chrome session), and Claude is told to stop before the
+// final confirm/payment step. Marriott, Ritz-Carlton and W Hotels share the
+// one Marriott portal (same as the Agent Login links above).
+const MARRIOTT_PORTAL_URL = 'https://travelagents.marriott.com';
+const MARRIOTT_PORTAL_BRANDS = ['Marriott','Ritz-Carlton','W Hotels'];
+function marriottPortalBookingPrompt(guestNames, entry){
+  var checkOut = (entry.checkInDate && entry.nights) ? addDaysToDateStr(entry.checkInDate, entry.nights) : '';
+  var lines = [
+    'Please book this hotel stay on the Marriott travel-agent portal (already open in Chrome).',
+    '',
+    'Guest name(s): '+guestNames,
+    'Hotel: '+([entry.hotelBrand, entry.property].filter(Boolean).join(' — ') || '(not specified)'),
+    'City / country: '+([entry.city, entry.country].filter(Boolean).join(', ') || '(not specified)'),
+    'Check-in: '+(entry.checkInDate ? fmtDate(entry.checkInDate) : '(not set)'),
+    'Check-out: '+(checkOut ? fmtDate(checkOut) : '(not set)'),
+    'Nights: '+(entry.nights || '(not set)')
+  ];
+  if(entry.notes) lines.push('Notes: '+entry.notes);
+  lines.push('',
+    'Fill in the search and booking forms from the details above.',
+    'If I am not logged in, stop and let me sign in myself — do not enter any password.',
+    'STOP before the final confirm/payment step and show me what you filled in so I can review it.',
+    'Once I confirm and it is booked, tell me the confirmation number so I can save it on the trip.');
+  return lines.join('\n');
+}
+function openMarriottPortalBooking(row){
+  var entry = readHotelEntryRow(row);
+  entry.city = (row.querySelector('.hotel-entry-city')||{}).value||'';
+  entry.country = (row.querySelector('.hotel-entry-country')||{}).value||'';
+  if(!entry.hotelBrand && !entry.property){
+    toast('Select a hotel/property on this entry first','err');
+    return;
+  }
+  if(entry.hotelBrand && MARRIOTT_PORTAL_BRANDS.indexOf(entry.hotelBrand) === -1){
+    toast('The Marriott portal covers Marriott, Ritz-Carlton and W Hotels — "'+entry.hotelBrand+'" uses a different portal','err');
+    return;
+  }
+  var prompt = marriottPortalBookingPrompt(currentTripGuestNames(), entry);
+  // Open the tab synchronously inside the click so popup blockers allow it.
+  window.open(MARRIOTT_PORTAL_URL, '_blank', 'noopener');
+  function done(copied){
+    toast(copied
+      ? 'Marriott portal opened — booking request copied. Paste it into Claude (Ctrl+V) to fill in the booking.'
+      : 'Marriott portal opened, but the booking request could not be copied automatically','ok');
+  }
+  function fallbackCopy(){
+    var ta = document.createElement('textarea');
+    ta.value = prompt;
+    ta.style.position='fixed'; ta.style.left='-99999px';
+    document.body.appendChild(ta);
+    ta.select();
+    var ok = false;
+    try{ ok = document.execCommand('copy'); }catch(e){ debugLog('Portal prompt copy failed: '+e.message); }
+    document.body.removeChild(ta);
+    done(ok);
+  }
+  if(navigator.clipboard && navigator.clipboard.writeText){
+    navigator.clipboard.writeText(prompt).then(function(){ done(true); }).catch(fallbackCopy);
+  } else {
+    fallbackCopy();
   }
 }
 // Tour entries are the same dynamic add/remove pattern as hotel entries
@@ -23741,6 +23809,12 @@ function bindBookedTripDetailsListeners(){
       if(!voucherBtn) return;
       var row = voucherBtn.closest('.hotel-entry-row');
       if(row) createNetRateHotelVoucher(row);
+    });
+    hotelEntriesEl.addEventListener('click', function(e){
+      var portalBtn = e.target.closest ? e.target.closest('.hotel-entry-portal-btn') : null;
+      if(!portalBtn) return;
+      var row = portalBtn.closest('.hotel-entry-row');
+      if(row) openMarriottPortalBooking(row);
     });
     hotelEntriesEl.addEventListener('change', function(e){
       var sel = e.target.closest ? e.target.closest('.hotel-entry-brand') : null;
