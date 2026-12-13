@@ -12350,10 +12350,11 @@ async function checkForNewTripFormEmails(silent){
 // content-based fallback, so an email that imported wrongly — e.g. the
 // Formspark "Label : Value" layout that left a ": " on every value and
 // dropped companion travelers — can never be retried by the automatic check
-// or its 14-day rewind button. This lists recent submission emails, flags
-// the ones that carry the colon layout (imported before that parser fix),
-// and re-runs only the ones picked, through the exact same
+// or its 14-day rewind button. This lists recent submission emails and
+// re-runs only the ones picked, through the exact same
 // parseTripFormEmailText/processTripFormRow path the automatic check uses.
+// Nothing is flagged or pre-checked: the email's layout says nothing about
+// how it was imported (the colon layout is the normal, correctly parsed one).
 // It doesn't delete anything: a garbled client/trip left over from the first
 // attempt has to be deleted by hand first, or this will add a second copy.
 async function openReimportTripFormEmailsModal(){
@@ -12377,7 +12378,6 @@ async function openReimportTripFormEmailsModal(){
       msg: m,
       name: isAud ? ((row['Student Name'] ? row['Student Name']+' (audition travel)' : '') || row['Parent/Guardian Name'] || '(no name)') : (row['Full Name'] || row['Primary Contact Name'] || '(no name)'),
       travelers: row['Number of Travelers'] || '',
-      colon: /Full Name\s*:/.test(flat),
       done: processedIds.indexOf(m.id)!==-1
     };
   });
@@ -12386,15 +12386,14 @@ async function openReimportTripFormEmailsModal(){
     '<div class="modal-hdr"><div class="modal-title">Re-import Book a Trip Emails</div><button class="close-btn" id="modal-close">&#x2715;</button></div>'+
     '<div class="fg">'+
       '<div class="field full" style="font-size:12px;color:#92400e;background:#fffbeb;border:1px solid #fde68a;border-radius:8px;padding:10px;margin-bottom:10px">'+
-        'Re-running an email adds its client/trip again. <b>Delete the garbled client and trip from the first attempt first</b> (the ones with a stray ": " in the name, email or dates), '+
+        'Only re-run an email that came through wrong or never came through. <b>If it left a bad client or trip behind, delete that first</b>, '+
         'otherwise you\'ll end up with a duplicate. The re-run matches an existing contact-form lead by email and attaches the trip and any Traveler 2+ to it.</div>'+
       (items.length ? items.map(function(it, i){
         return '<label class="field full" style="display:flex;gap:10px;align-items:flex-start;border:1px solid #e5e7eb;border-radius:8px;padding:10px;margin-bottom:8px;background:#fafafa;cursor:pointer">'+
-          '<input type="checkbox" class="rti-cb" data-i="'+i+'"'+(it.colon?' checked':'')+' style="margin-top:3px">'+
+          '<input type="checkbox" class="rti-cb" data-i="'+i+'" style="margin-top:3px">'+
           '<span style="flex:1"><span style="font-weight:600;color:#111">'+escHtml(it.name)+'</span>'+
           (it.travelers?' <span style="font-size:12px;color:#666">('+escHtml(it.travelers)+' traveler'+(it.travelers==='1'?'':'s')+')</span>':'')+
           '<br><span style="font-size:12px;color:#666">'+escHtml(new Date(it.msg.receivedDateTime).toLocaleString())+'</span> '+
-          (it.colon?'<span style="font-size:11px;color:#dc2626;font-weight:600">imported with the ": " bug</span> ':'')+
           (it.done?'<span style="font-size:11px;color:#059669">already imported</span>':'<span style="font-size:11px;color:#d97706">not yet imported</span>')+
           '</span></label>';
       }).join('') : '<div class="empty">No Book a Trip emails in the last 30 days</div>')+
@@ -12410,7 +12409,7 @@ async function openReimportTripFormEmailsModal(){
     var picked = [];
     document.querySelectorAll('.rti-cb').forEach(function(cb){ if(cb.checked) picked.push(items[parseInt(cb.dataset.i,10)]); });
     if(!picked.length){ toast('Select at least one email','err'); return; }
-    if(!confirm('Re-import '+picked.length+' email'+(picked.length!==1?'s':'')+'? Have you already deleted the garbled client/trip records from their first import?')) return;
+    if(!confirm('Re-import '+picked.length+' email'+(picked.length!==1?'s':'')+'? This can duplicate clients or trips that are already in the CRM.')) return;
     // Oldest first, same reason as checkForNewTripFormEmails(): an
     // additional-travelers follow-up needs its original submission's trip.
     picked.sort(function(a,b){ return new Date(a.msg.receivedDateTime) - new Date(b.msg.receivedDateTime); });
