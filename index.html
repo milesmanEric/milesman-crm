@@ -13409,19 +13409,19 @@ function checkForUpcomingPaymentsDue(){
   db.trips.forEach(function(t){
     if(t.status==='Cancelled' || isNonTravelIncomeTrip(t)) return;
     var cru = (t.booked && t.booked.cruise) || {};
-    if(cru.depositDueDate) dueItems.push({trip:t, type:'deposit-due', dueDate:cru.depositDueDate, amount:cru.depositAmount});
-    if(cru.secondDepositDueDate) dueItems.push({trip:t, type:'second-deposit-due', dueDate:cru.secondDepositDueDate, amount:null});
-    if(cru.finalPaymentDueDate) dueItems.push({trip:t, type:'final-payment-due', dueDate:cru.finalPaymentDueDate, amount:null});
+    if(cru.depositDueDate && !cru.depositPaid) dueItems.push({trip:t, type:'deposit-due', dueDate:cru.depositDueDate, amount:cru.depositAmount});
+    if(cru.secondDepositDueDate && !cru.secondDepositPaid) dueItems.push({trip:t, type:'second-deposit-due', dueDate:cru.secondDepositDueDate, amount:cru.secondDepositAmount||null});
+    if(cru.finalPaymentDueDate && !cru.finalPaymentPaid) dueItems.push({trip:t, type:'final-payment-due', dueDate:cru.finalPaymentDueDate, amount:cru.finalPaymentAmount||null});
 
     var bd = t.booked || {};
     var themeParkEntries = Array.isArray(bd.themePark) ? bd.themePark : (bd.themePark && Object.keys(bd.themePark).length ? [bd.themePark] : []);
     themeParkEntries.forEach(function(p){
-      if(p.paymentDueDate) dueItems.push({trip:t, type:'themepark-payment-due', dueDate:p.paymentDueDate, amount:p.paymentAmount});
+      if(p.paymentDueDate && !p.paymentPaid) dueItems.push({trip:t, type:'themepark-payment-due', dueDate:p.paymentDueDate, amount:p.paymentAmount});
     });
 
     var hotelEntries = (t.booked && t.booked.hotel) || [];
     hotelEntries.forEach(function(h){
-      if(h.balanceDueDate) dueItems.push({trip:t, type:'hotel-balance-due', dueDate:h.balanceDueDate, amount:h.balanceAmount});
+      if(h.balanceDueDate && !h.balancePaid) dueItems.push({trip:t, type:'hotel-balance-due', dueDate:h.balanceDueDate, amount:h.balanceAmount});
     });
   });
 
@@ -13921,6 +13921,7 @@ function renderReports(){
           [...db.clients].sort(function(a,b){return (a.name||'').toLowerCase().localeCompare((b.name||'').toLowerCase());}).map(function(c){return '<option value="'+c.id+'">'+escHtml(c.name)+'</option>';}).join('')+
         '</select>','Search clients...')+'</div>'+
         '<div><label>Supplier</label><input type="text" id="rpt-bd-supplier" placeholder="Any supplier" autocomplete="off"/></div>'+
+        '<div><label style="display:flex;align-items:center;gap:6px;cursor:pointer;margin-top:22px"><input type="checkbox" id="rpt-bd-paid" style="width:15px;height:15px"> Include paid</label></div>'+
         '<div style="display:flex;gap:8px;align-self:flex-end">'+
           '<button class="report-run-btn" id="rpt-bd-run">Run Report</button>'+
           '<button class="report-export-btn" id="rpt-bd-export">Export CSV</button>'+
@@ -14810,10 +14811,9 @@ function getHotelsByCityReportData(cityQuery, countryQuery){
 // with the supplier shown on every line. Sources match the "payment due"
 // reminder logic above: hotel balances (amount + date), theme park payments
 // (amount + date) and cruise deposit/second deposit/final payment dates.
-// The CRM has no "paid" flag on these entries, so this lists what is
-// SCHEDULED — an already-paid balance stays listed until its due date is
-// cleared or the trip is cancelled. Cruise second/final amounts aren't
-// stored (only dates), so those lines show "—" and are left out of totals.
+// Each payment has a "Paid" checkbox on the trip form; paid ones are hidden
+// unless "Include paid" is ticked, and never counted in totals. Cruise
+// second/final amounts are optional — lines without one show "—".
 function getBalanceDueReportData(opts){
   opts = opts || {};
   var items = [];
@@ -14821,26 +14821,27 @@ function getBalanceDueReportData(opts){
     if(t.status==='Cancelled' || isNonTravelIncomeTrip(t)) return;
     var bd = t.booked || {};
     var tripSupplier = REPORT_COLUMNS.supplierName.get(t) || '';
-    function push(dueDate, kind, amount, supplier, detail){
+    function push(dueDate, kind, amount, supplier, detail, paid){
       if(!dueDate) return;
+      if(paid && !opts.includePaid) return;
       items.push({
         trip:t, tripId:t.id, clientId:t.clientId||'', clientName:t.clientName||'(No client)',
         dueDate:dueDate, kind:kind, amount:(amount==null||amount==='')?null:(Number(amount)||0),
-        supplier:supplier||tripSupplier||'', detail:detail||'', destination:t.destination||'', departDate:t.departDate||''
+        supplier:supplier||tripSupplier||'', paid:!!paid, detail:detail||'', destination:t.destination||'', departDate:t.departDate||''
       });
     }
     var cru = bd.cruise || {};
     var cruiseSupplier = tripSupplier || t.cruiseLine || '';
     var cruiseDetail = [t.cruiseLine, t.shipName].filter(Boolean).join(' — ');
-    push(cru.depositDueDate, 'Cruise Deposit', cru.depositAmount, cruiseSupplier, cruiseDetail);
-    push(cru.secondDepositDueDate, 'Cruise 2nd Deposit', null, cruiseSupplier, cruiseDetail);
-    push(cru.finalPaymentDueDate, 'Cruise Final Payment', null, cruiseSupplier, cruiseDetail);
+    push(cru.depositDueDate, 'Cruise Deposit', cru.depositAmount, cruiseSupplier, cruiseDetail, cru.depositPaid);
+    push(cru.secondDepositDueDate, 'Cruise 2nd Deposit', cru.secondDepositAmount||null, cruiseSupplier, cruiseDetail, cru.secondDepositPaid);
+    push(cru.finalPaymentDueDate, 'Cruise Final Payment', cru.finalPaymentAmount||null, cruiseSupplier, cruiseDetail, cru.finalPaymentPaid);
     var parks = Array.isArray(bd.themePark) ? bd.themePark : (bd.themePark && Object.keys(bd.themePark).length ? [bd.themePark] : []);
     parks.forEach(function(p){
-      push(p.paymentDueDate, 'Theme Park Payment', p.paymentAmount, tripSupplier || p.park || '', p.park||'');
+      push(p.paymentDueDate, 'Theme Park Payment', p.paymentAmount, tripSupplier || p.park || '', p.park||'', p.paymentPaid);
     });
     (Array.isArray(bd.hotel) ? bd.hotel : []).forEach(function(h){
-      push(h.balanceDueDate, 'Hotel Balance', h.balanceAmount, h.hotelBrand || tripSupplier, [h.hotelBrand, h.property].filter(Boolean).join(' — '));
+      push(h.balanceDueDate, 'Hotel Balance', h.balanceAmount, h.hotelBrand || tripSupplier, [h.hotelBrand, h.property].filter(Boolean).join(' — '), h.balancePaid);
     });
   });
   var supTerm = (opts.supplier||'').trim().toLowerCase();
@@ -14859,7 +14860,7 @@ function getBalanceDueReportData(opts){
   var groups = Object.keys(byClient).map(function(k){
     var g = byClient[k];
     g.items.sort(function(a,b){ return a.dueDate<b.dueDate?-1 : a.dueDate>b.dueDate?1 : 0; });
-    g.total = g.items.reduce(function(sum,i){ return sum + (i.amount||0); }, 0);
+    g.total = g.items.reduce(function(sum,i){ return sum + (i.paid ? 0 : (i.amount||0)); }, 0);
     g.firstDue = g.items[0].dueDate;
     return g;
   });
@@ -14867,7 +14868,7 @@ function getBalanceDueReportData(opts){
   return groups;
 }
 function balanceDueAmountText(i){ return i.amount==null ? '—' : fmtMoney(i.amount); }
-function balanceDueOverdue(i){ return i.dueDate < today(); }
+function balanceDueOverdue(i){ return !i.paid && i.dueDate < today(); }
 function runBalanceDueReport(){
   var container = document.getElementById('rpt-bd-results');
   if(!container) return;
@@ -14875,7 +14876,8 @@ function runBalanceDueReport(){
     from: document.getElementById('rpt-bd-from').value,
     to: document.getElementById('rpt-bd-to').value,
     clientId: (document.getElementById('rpt-bd-client')||{}).value||'',
-    supplier: document.getElementById('rpt-bd-supplier').value
+    supplier: document.getElementById('rpt-bd-supplier').value,
+    includePaid: document.getElementById('rpt-bd-paid').checked
   });
   window._balanceDueReportData = groups;
   if(!groups.length){
@@ -14894,7 +14896,7 @@ function runBalanceDueReport(){
           return '<tr class="rpt-bd-row" style="cursor:pointer" data-trip-id="'+i.tripId+'">'+
             '<td style="white-space:nowrap'+(balanceDueOverdue(i)?';color:#dc2626;font-weight:600':'')+'">'+escHtml(fmtDate(i.dueDate))+'</td>'+
             '<td>'+escHtml(i.supplier||'—')+'</td>'+
-            '<td>'+escHtml(i.kind)+'</td>'+
+            '<td>'+escHtml(i.kind)+(i.paid?' <span style="color:#16a34a;font-weight:600">(paid)</span>':'')+'</td>'+
             '<td>'+escHtml(i.detail||i.destination||'—')+'</td>'+
             '<td style="white-space:nowrap">'+escHtml(i.departDate?fmtDate(i.departDate):'—')+'</td>'+
             '<td style="text-align:right">'+balanceDueAmountText(i)+'</td>'+
@@ -14907,10 +14909,10 @@ function exportBalanceDueReport(){
   var groups = window._balanceDueReportData;
   if(!groups || !groups.length){ toast('Run the report first','err'); return; }
   var esc = function(v){ var s=String(v==null?'':v); return s.includes(',')||s.includes('"')||s.includes('\n')?'"'+s.replace(/"/g,'""')+'"':s; };
-  var headers = ['Client','Due Date','Supplier','Payment','Details','Travel Date','Amount'];
+  var headers = ['Client','Due Date','Supplier','Payment','Details','Travel Date','Amount','Paid'];
   var rows = [];
   groups.forEach(function(g){
-    g.items.forEach(function(i){ rows.push([g.clientName, i.dueDate, i.supplier, i.kind, i.detail, i.departDate, i.amount==null?'':i.amount]); });
+    g.items.forEach(function(i){ rows.push([g.clientName, i.dueDate, i.supplier, i.kind, i.detail, i.departDate, i.amount==null?'':i.amount, i.paid?'Yes':'No']); });
   });
   var csv = [headers].concat(rows).map(function(r){return r.map(esc).join(',');}).join('\n');
   var b = new Blob([csv],{type:'text/csv'});
@@ -14922,7 +14924,7 @@ function balanceDueReportPdfTable(groups){
     return '<div style="font-size:14px;font-weight:700;margin:16px 0 6px">'+escHtml(g.clientName)+' — '+fmtMoney(g.total)+'</div>'+
       '<table><thead><tr><th>Due Date</th><th>Supplier</th><th>Payment</th><th>Details</th><th style="text-align:right">Amount</th></tr></thead><tbody>'+
       g.items.map(function(i){
-        return '<tr><td>'+escHtml(fmtDate(i.dueDate))+'</td><td>'+escHtml(i.supplier||'—')+'</td><td>'+escHtml(i.kind)+'</td><td>'+escHtml(i.detail||'—')+'</td><td style="text-align:right">'+balanceDueAmountText(i)+'</td></tr>';
+        return '<tr><td>'+escHtml(fmtDate(i.dueDate))+'</td><td>'+escHtml(i.supplier||'—')+'</td><td>'+escHtml(i.kind+(i.paid?' (paid)':''))+'</td><td>'+escHtml(i.detail||'—')+'</td><td style="text-align:right">'+balanceDueAmountText(i)+'</td></tr>';
       }).join('')+'</tbody></table>';
   }).join('');
 }
@@ -19116,9 +19118,9 @@ function renderCalendar(){
   db.trips.forEach(function(t){
     if(t.status==='Cancelled') return;
     var cru = (t.booked && t.booked.cruise) || {};
-    if(cru.depositDueDate) addToMap(cru.depositDueDate, t, 'deposit-due');
-    if(cru.secondDepositDueDate) addToMap(cru.secondDepositDueDate, t, 'second-deposit-due');
-    if(cru.finalPaymentDueDate) addToMap(cru.finalPaymentDueDate, t, 'final-payment-due');
+    if(cru.depositDueDate && !cru.depositPaid) addToMap(cru.depositDueDate, t, 'deposit-due');
+    if(cru.secondDepositDueDate && !cru.secondDepositPaid) addToMap(cru.secondDepositDueDate, t, 'second-deposit-due');
+    if(cru.finalPaymentDueDate && !cru.finalPaymentPaid) addToMap(cru.finalPaymentDueDate, t, 'final-payment-due');
   });
 
   // Same idea for theme park tickets — each entry (a trip can have several
@@ -19130,7 +19132,7 @@ function renderCalendar(){
     var bd = t.booked || {};
     var themeParkEntries = Array.isArray(bd.themePark) ? bd.themePark : (bd.themePark && Object.keys(bd.themePark).length ? [bd.themePark] : []);
     themeParkEntries.forEach(function(p){
-      if(p.paymentDueDate) addToMap(p.paymentDueDate, t, 'themepark-payment-due');
+      if(p.paymentDueDate && !p.paymentPaid) addToMap(p.paymentDueDate, t, 'themepark-payment-due');
     });
   });
 
@@ -19140,7 +19142,7 @@ function renderCalendar(){
     if(t.status==='Cancelled') return;
     var hotelEntries = (t.booked && t.booked.hotel) || [];
     hotelEntries.forEach(function(h){
-      if(h.balanceDueDate) addToMap(h.balanceDueDate, t, 'hotel-balance-due');
+      if(h.balanceDueDate && !h.balancePaid) addToMap(h.balanceDueDate, t, 'hotel-balance-due');
     });
   });
 
@@ -22571,6 +22573,7 @@ function hotelEntryRowInnerHtml(entry){
       '<div class="field"><label>Deposit Amount ($)</label><input class="hotel-entry-deposit-amount" type="number" value="'+(entry.depositAmount||'')+'"></div>'+
       '<div class="field"><label>Balance Amount ($)</label><input class="hotel-entry-balance-amount" type="number" value="'+(entry.balanceAmount||'')+'"></div>'+
       '<div class="field"><label>Balance Due Date</label><input class="hotel-entry-balance-due" type="date" value="'+(entry.balanceDueDate||'')+'"></div>'+
+      '<div class="field"><label style="display:flex;align-items:center;gap:6px;font-weight:500;cursor:pointer;margin-top:22px"><input type="checkbox" class="hotel-entry-balance-paid"'+(entry.balancePaid?' checked':'')+' style="width:15px;height:15px"> Balance Paid</label></div>'+
       '<div class="field"><label>Miles Man Booking Fee ($)</label><input class="hotel-entry-fee" type="number" value="'+(entry.milesManFee||'')+'"></div>'+
       '<div class="field"><label>Credits to be Received ($) <span class="hint" style="text-transform:none;font-weight:400">(e.g. a future-stay credit owed back — subtracted from cash paid in the summary)</span></label><input class="hotel-entry-credits" type="number" value="'+(entry.creditsReceived||'')+'"></div>'+
       '<div class="field"><label>Resort/Food &amp; Beverage Credit ($) <span class="hint" style="text-transform:none;font-weight:400">(e.g. a daily resort credit included with this stay — added to Total Trip Value in the summary)</span></label><input class="hotel-entry-resort-credit" type="number" value="'+(entry.resortCredit||'')+'"></div>'+
@@ -22609,6 +22612,7 @@ function readHotelEntries(){
       depositAmount: Number((row.querySelector('.hotel-entry-deposit-amount')||{}).value)||0,
       balanceAmount: Number((row.querySelector('.hotel-entry-balance-amount')||{}).value)||0,
       balanceDueDate: (row.querySelector('.hotel-entry-balance-due')||{}).value||'',
+      balancePaid: !!(row.querySelector('.hotel-entry-balance-paid')||{}).checked,
       milesManFee: Number((row.querySelector('.hotel-entry-fee')||{}).value)||0,
       creditsReceived: Number((row.querySelector('.hotel-entry-credits')||{}).value)||0,
       resortCredit: Number((row.querySelector('.hotel-entry-resort-credit')||{}).value)||0,
@@ -22961,6 +22965,7 @@ function themeParkEntryRowInnerHtml(entry){
       '<div class="field"><label>Miles Man Booking Fee ($)</label><input class="themepark-entry-fee" type="number" value="'+(entry.milesManFee||'')+'"></div>'+
       '<div class="field"><label>Payment Due Date</label><input class="themepark-entry-payment-due" type="date" value="'+(entry.paymentDueDate||'')+'"></div>'+
       '<div class="field"><label>Payment Amount ($)</label><input class="themepark-entry-payment-amount" type="number" value="'+(entry.paymentAmount||'')+'"></div>'+
+      '<div class="field"><label style="display:flex;align-items:center;gap:6px;font-weight:500;cursor:pointer;margin-top:22px"><input type="checkbox" class="themepark-entry-payment-paid"'+(entry.paymentPaid?' checked':'')+' style="width:15px;height:15px"> Payment Paid</label></div>'+
       '<div class="field full"><label>Notes</label><textarea class="themepark-entry-notes">'+(entry.notes||'')+'</textarea></div>'+
     '</div>';
 }
@@ -22983,6 +22988,7 @@ function readThemeParkEntries(){
       milesManFee: Number((row.querySelector('.themepark-entry-fee')||{}).value)||0,
       paymentDueDate: (row.querySelector('.themepark-entry-payment-due')||{}).value||'',
       paymentAmount: Number((row.querySelector('.themepark-entry-payment-amount')||{}).value)||0,
+      paymentPaid: !!(row.querySelector('.themepark-entry-payment-paid')||{}).checked,
       notes: (row.querySelector('.themepark-entry-notes')||{}).value||''
     };
   }).filter(function(e){
@@ -23696,8 +23702,13 @@ function bookedTripDetailsHtmlInner(bd){
       fld('Price ($)',inp('tb-cruise-price','number',cru.price))+
       fld('Deposit Amount ($)',inp('tb-cruise-deposit-amount','number',cru.depositAmount))+
       fld('Deposit Due Date',inp('tb-cruise-deposit-due','date',cru.depositDueDate))+
+      fld('','<label style="display:flex;align-items:center;gap:6px;font-weight:500;cursor:pointer;margin-top:4px"><input type="checkbox" id="tb-cruise-deposit-paid"'+(cru.depositPaid?' checked':'')+' style="width:15px;height:15px"> Deposit Paid</label>')+
+      fld('Second Deposit Amount ($)',inp('tb-cruise-second-deposit-amount','number',cru.secondDepositAmount))+
       fld('Second Deposit Due Date',inp('tb-cruise-second-deposit-due','date',cru.secondDepositDueDate))+
+      fld('','<label style="display:flex;align-items:center;gap:6px;font-weight:500;cursor:pointer;margin-top:4px"><input type="checkbox" id="tb-cruise-second-deposit-paid"'+(cru.secondDepositPaid?' checked':'')+' style="width:15px;height:15px"> Second Deposit Paid</label>')+
+      fld('Final Payment Amount ($)',inp('tb-cruise-final-payment-amount','number',cru.finalPaymentAmount))+
       fld('Final Payment Due Date',inp('tb-cruise-final-payment-due','date',cru.finalPaymentDueDate))+
+      fld('','<label style="display:flex;align-items:center;gap:6px;font-weight:500;cursor:pointer;margin-top:4px"><input type="checkbox" id="tb-cruise-final-payment-paid"'+(cru.finalPaymentPaid?' checked':'')+' style="width:15px;height:15px"> Final Payment Paid</label>')+
       fld('Miles Man Booking Fee ($)',inp('tb-cruise-fee','number',cru.milesManFee,'Service fee charged for booking this sailing'))+
       fld('Insurance Premium ($)',inp('tb-cruise-insurance','number',cru.insurancePremium,'If purchased for this sailing, through the cruise line or a separate insurer'))+
       fld('Coverage Amount ($)',inp('tb-cruise-coverage','number',cru.insuranceCoverage,'Total coverage provided by the policy above'))+
@@ -24287,6 +24298,8 @@ function readBookedTripDetails(){
       departurePort: gv('tb-cruise-port'), returnPort: gv('tb-cruise-return-port'),
       loyaltyNumber: gv('tb-cruise-loyalty'), currency: gv('tb-cruise-currency'), priceForeign: gn('tb-cruise-price-foreign'), price: gn('tb-cruise-price'),
       depositAmount: gn('tb-cruise-deposit-amount'), depositDueDate: gv('tb-cruise-deposit-due'), secondDepositDueDate: gv('tb-cruise-second-deposit-due'), finalPaymentDueDate: gv('tb-cruise-final-payment-due'),
+      secondDepositAmount: gn('tb-cruise-second-deposit-amount'), finalPaymentAmount: gn('tb-cruise-final-payment-amount'),
+      depositPaid: !!(document.getElementById('tb-cruise-deposit-paid')||{}).checked, secondDepositPaid: !!(document.getElementById('tb-cruise-second-deposit-paid')||{}).checked, finalPaymentPaid: !!(document.getElementById('tb-cruise-final-payment-paid')||{}).checked,
       milesManFee: gn('tb-cruise-fee'), insurancePremium: gn('tb-cruise-insurance'), insuranceCoverage: gn('tb-cruise-coverage'), notes: gv('tb-cruise-notes'), cabins: readCabinEntries(),
       excursions: readExcursionEntries(),
       pts: readPointsEntriesFrom(document.getElementById('tb-cruise-pts-entries'))
