@@ -12313,6 +12313,22 @@ function processPostTripSurveyRow(row, counters, msgId){
     // response that's already in hand.
     var openTask = db.planner.find(function(t){ return !t.done && t.clientId===client.id && /^Post-trip survey/.test(t.title||''); });
     if(openTask) openTask.done = true;
+    // A filled-in "Next Trip Destination" is a ready-made lead: add a planner
+    // task named after the destination, linked to the client.
+    var nextDest = (row['Next Trip Destination']||'').trim();
+    if(nextDest){
+      db.planner.push({
+        id:newId('PL',db.planner),
+        title:nextDest,
+        dueDate:today(), done:false, clientId:client.id, vendorId:'', tripId:'',
+        completionNoteType:'General',
+        desc:'Next trip destination from '+client.name+'\'s post-trip survey.',
+        createdAt: today()
+      });
+      counters.tasksCreated = (counters.tasksCreated||0)+1;
+    }
+  } else if((row['Next Trip Destination']||'').trim()){
+    debugLog('Post-trip survey check: "'+(name||email)+'" gave a next trip destination but matched no client — no planner task created (see Reports > Survey Results).');
   }
 }
 // The watermark these polling checks advance to after every run — always a
