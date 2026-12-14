@@ -22555,7 +22555,8 @@ function hotelBrandFieldWithAddBtnHtml(selectHtml, addBtnClass){
 function hotelEntryRowInnerHtml(entry){
   entry = entry || {};
   return '<div style="display:flex;justify-content:flex-end;gap:14px;margin-bottom:4px">'+
-      '<button type="button" class="hotel-entry-portal-btn" title="Opens the Marriott travel-agent portal and copies a ready-made booking request for Claude (Marriott, Ritz-Carlton and W Hotels)" style="background:none;border:none;color:#2563eb;cursor:pointer;font-size:12px">&#127976; Book at Marriott Portal</button>'+
+      '<button type="button" class="hotel-entry-portal-btn" data-portal="marriott" title="Opens the Marriott travel-agent portal and copies a ready-made booking request for Claude (Marriott, Ritz-Carlton and W Hotels)" style="background:none;border:none;color:#2563eb;cursor:pointer;font-size:12px">&#127976; Book at Marriott Portal</button>'+
+      '<button type="button" class="hotel-entry-portal-btn" data-portal="hilton" title="Opens the Hilton travel-agent portal and copies a ready-made booking request for Claude (Hilton and Conrad)" style="background:none;border:none;color:#2563eb;cursor:pointer;font-size:12px">&#127976; Book at Hilton Portal</button>'+
       '<button type="button" class="hotel-entry-voucher-btn" style="background:none;border:none;color:#2563eb;cursor:pointer;font-size:12px">&#129534; Net Rate Voucher</button>'+
       '<button type="button" class="del-hotel-entry-btn" style="background:none;border:none;color:#dc2626;cursor:pointer;font-size:12px">&#128465;&#65039; Remove</button>'+
     '</div>'+
@@ -22749,7 +22750,7 @@ async function createNetRateHotelVoucher(row){
     toast((copied?'Voucher copied — paste into an email (Ctrl+V). ':'')+'PDF generation failed: '+e.message,'err');
   }
 }
-// "Book at Marriott Portal" — opens the Marriott travel-agent portal in a new
+// "Book at Marriott/Hilton Portal" — opens the hotel brand's travel-agent portal in a new
 // tab and copies a ready-made booking request (client, hotel, dates, notes)
 // to the clipboard. Paste it to Claude with Claude in Chrome connected and it
 // fills in the portal's booking form from the trip. Nothing is auto-submitted
@@ -22757,12 +22758,15 @@ async function createNetRateHotelVoucher(row){
 // an already-signed-in Chrome session), and Claude is told to stop before the
 // final confirm/payment step. Marriott, Ritz-Carlton and W Hotels share the
 // one Marriott portal (same as the Agent Login links above).
-const MARRIOTT_PORTAL_URL = 'https://travelagents.marriott.com';
-const MARRIOTT_PORTAL_BRANDS = ['Marriott','Ritz-Carlton','W Hotels'];
-function marriottPortalBookingPrompt(guestNames, entry){
+// Hilton and Conrad share the Hilton portal (same as the Agent Login links).
+const HOTEL_PORTALS = {
+  marriott: {name:'Marriott', url:'https://travelagents.marriott.com', brands:['Marriott','Ritz-Carlton','W Hotels']},
+  hilton:   {name:'Hilton',   url:'https://travelagents.hilton.com',   brands:['Hilton','Conrad']}
+};
+function hotelPortalBookingPrompt(portal, guestNames, entry){
   var checkOut = (entry.checkInDate && entry.nights) ? addDaysToDateStr(entry.checkInDate, entry.nights) : '';
   var lines = [
-    'Please book this hotel stay on the Marriott travel-agent portal (already open in Chrome).',
+    'Please book this hotel stay on the '+portal.name+' travel-agent portal (already open in Chrome).',
     '',
     'Guest name(s): '+guestNames,
     'Hotel: '+([entry.hotelBrand, entry.property].filter(Boolean).join(' — ') || '(not specified)'),
@@ -22779,7 +22783,8 @@ function marriottPortalBookingPrompt(guestNames, entry){
     'Once I confirm and it is booked, tell me the confirmation number so I can save it on the trip.');
   return lines.join('\n');
 }
-function openMarriottPortalBooking(row){
+function openHotelPortalBooking(row, portalKey){
+  var portal = HOTEL_PORTALS[portalKey] || HOTEL_PORTALS.marriott;
   var entry = readHotelEntryRow(row);
   entry.city = (row.querySelector('.hotel-entry-city')||{}).value||'';
   entry.country = (row.querySelector('.hotel-entry-country')||{}).value||'';
@@ -22787,17 +22792,17 @@ function openMarriottPortalBooking(row){
     toast('Select a hotel/property on this entry first','err');
     return;
   }
-  if(entry.hotelBrand && MARRIOTT_PORTAL_BRANDS.indexOf(entry.hotelBrand) === -1){
-    toast('The Marriott portal covers Marriott, Ritz-Carlton and W Hotels — "'+entry.hotelBrand+'" uses a different portal','err');
+  if(entry.hotelBrand && portal.brands.indexOf(entry.hotelBrand) === -1){
+    toast('The '+portal.name+' portal covers '+portal.brands.join(', ')+' — "'+entry.hotelBrand+'" uses a different portal','err');
     return;
   }
-  var prompt = marriottPortalBookingPrompt(currentTripGuestNames(), entry);
+  var prompt = hotelPortalBookingPrompt(portal, currentTripGuestNames(), entry);
   // Open the tab synchronously inside the click so popup blockers allow it.
-  window.open(MARRIOTT_PORTAL_URL, '_blank', 'noopener');
+  window.open(portal.url, '_blank', 'noopener');
   function done(copied){
     toast(copied
-      ? 'Marriott portal opened — booking request copied. Paste it into Claude (Ctrl+V) to fill in the booking.'
-      : 'Marriott portal opened, but the booking request could not be copied automatically','ok');
+      ? portal.name+' portal opened — booking request copied. Paste it into Claude (Ctrl+V) to fill in the booking.'
+      : portal.name+' portal opened, but the booking request could not be copied automatically','ok');
   }
   function fallbackCopy(){
     var ta = document.createElement('textarea');
@@ -23980,7 +23985,7 @@ function bindBookedTripDetailsListeners(){
       var portalBtn = e.target.closest ? e.target.closest('.hotel-entry-portal-btn') : null;
       if(!portalBtn) return;
       var row = portalBtn.closest('.hotel-entry-row');
-      if(row) openMarriottPortalBooking(row);
+      if(row) openHotelPortalBooking(row, portalBtn.dataset.portal);
     });
     hotelEntriesEl.addEventListener('change', function(e){
       var sel = e.target.closest ? e.target.closest('.hotel-entry-brand') : null;
