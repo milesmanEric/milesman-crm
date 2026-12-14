@@ -15436,17 +15436,51 @@ function fillTemplate(body, clients, referredClients){
     .replace(/{{referredName}}/g, referredNames)
     .replace(/{{surveyLink}}/g, surveyLink);
 }
-// A mailto: body is plain text, so it can't hide a URL behind link text. A
-// template with {{surveyLink}} goes out as HTML instead (copied to the
+// A mailto: body is plain text, so it can't hide a URL behind link text. An
+// email carrying the survey URL goes out as HTML instead (copied to the
 // clipboard and pasted into Outlook), with the URL behind "Survey Link".
-function surveyEmailHtml(template, clients){
-  var url = fillTemplate('{{surveyLink}}', clients);
-  var text = fillTemplate(template.body.replace(/{{surveyLink}}/g, '[[SURVEY]]'), clients);
-  var link = '<a href="'+escHtml(url)+'" target="_blank" rel="noopener">Survey Link</a>';
+function surveyUrlPattern(){
+  return new RegExp(POST_TRIP_SURVEY_URL.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')+'[^\\s<>"]*', 'g');
+}
+function surveyLinkHtml(url){
+  return '<a href="'+url+'" target="_blank" rel="noopener">Survey Link</a>';
+}
+function surveyEmailHtml(text){
   var paragraphs = text.split('\n\n').map(function(p){
-    return '<p style="margin:0 0 12px">'+escHtml(p).replace(/\n/g,'<br>').replace(/\[\[SURVEY\]\]/g, link)+'</p>';
+    return '<p style="margin:0 0 12px">'+escHtml(p).replace(/\n/g,'<br>').replace(surveyUrlPattern(), surveyLinkHtml)+'</p>';
   }).join('');
   return '<div style="font-family:Calibri,Arial,sans-serif;font-size:11pt;color:#000;background:#fff">'+paragraphs+'</div>';
+}
+// The task form shows "[Survey Link]" where a task's description holds the
+// survey URL; the URL is kept on the textarea and put back when read.
+function setTaskDesc(desc){
+  var el = document.getElementById('tk-desc');
+  var urls = desc.match(surveyUrlPattern());
+  el.dataset.surveyUrl = urls ? urls[0] : '';
+  el.value = desc.replace(surveyUrlPattern(), '[Survey Link]');
+  document.getElementById('tk-survey-email-wrap').style.display = urls ? '' : 'none';
+}
+function getTaskDesc(){
+  var url = document.getElementById('tk-desc').dataset.surveyUrl;
+  var desc = gv('tk-desc');
+  return url ? desc.split('[Survey Link]').join(url) : desc;
+}
+// Sends the task's "Suggested email" (edits included) with the survey URL
+// hidden. Without a "Subject:" line to mark where the email starts, the
+// template is used, so the task's internal notes never reach the client.
+function openTaskSurveyEmail(){
+  var tpl = TEMPLATES.find(function(t){return t.id==='posttripsurvey';});
+  var found = getTaskDesc().match(/Subject: (.*)\n\n([\s\S]*)$/);
+  var ids = [gv('tk-client')].concat(Array.from(document.querySelectorAll('.task-client-cb:checked')).map(function(cb){return cb.value;}));
+  var clients = db.clients.filter(function(c){return ids.indexOf(c.id)!==-1;});
+  var subject = found ? found[1] : tpl.subject;
+  var body = found ? found[2] : fillTemplate(tpl.body, clients);
+  var email = gv('tk-email');
+  var copied = copyHtmlToClipboard(surveyEmailHtml(body));
+  window.location.href = 'mailto:'+(email?mailtoAddr(email):'')+'?subject='+encodeURIComponent(subject)+
+    (copied ? '' : '&body='+encodeURIComponent(body));
+  if(copied) toast('Email copied — paste it into the Outlook message (Ctrl+V)','ok');
+  else toast('Could not copy the formatted email, so the draft shows the full survey address','err');
 }
 // Records one referral-credit row per (referrer, referred person) pair on
 // each referrer's client record — shown/edited in the Referral Credits
@@ -15818,7 +15852,7 @@ function renderEmail(){
     var subject = fillTemplate(selTemplate.subject, selClients, null);
     var toDisplay = selClients.map(function(c){return c.email?c.name+' &lt;'+c.email+'&gt;':c.name+' (no email on file)';}).join(', ');
     var mailtoEmails = selClients.map(function(c){return c.email;}).filter(Boolean);
-    var htmlBody = selTemplate.body.indexOf('{{surveyLink}}')===-1 ? '' : surveyEmailHtml(selTemplate, selClients);
+    var htmlBody = selTemplate.body.indexOf('{{surveyLink}}')===-1 ? '' : surveyEmailHtml(body);
     renderPreviewArea(toDisplay, subject, body, mailtoEmails, selClients, null, htmlBody);
   }
 
@@ -25732,7 +25766,7 @@ function renderPlanner(){
         '<td style="white-space:nowrap">'+(displayEmail?('<a href="mailto:'+mailtoAddr(displayEmail)+'" style="font-size:12px;color:#2563eb;text-decoration:none" title="Email in Outlook">&#9993;&#65039; '+displayEmail+'</a>'):'<span style="color:#aaa">—</span>')+'</td>'+
         '<td>'+
           '<div class="task-title-link" data-id="'+t.id+'" style="font-size:14px;font-weight:600;color:'+(t.done?'#aaa':'#2563eb')+';cursor:pointer;text-decoration:'+(t.done?'line-through':'underline')+'">'+t.title+'</div>'+
-          (t.desc ? '<div style="margin-top:4px;font-size:12px;color:#666">'+t.desc+'</div>' : '')+
+          (t.desc ? '<div style="margin-top:4px;font-size:12px;color:#666">'+t.desc.replace(surveyUrlPattern(), surveyLinkHtml)+'</div>' : '')+
         '</td>'+
         '<td style="white-space:nowrap;color:'+(overdue?'#dc2626':'#555')+'">'+(t.dueDate?t.dueDate+(t.dueTime?' '+t.dueTime:'')+(overdue?' (overdue)':''):'<span style="color:#aaa">No due date</span>')+'</td>'+
         '<td>'+(badgesHtml||'')+'</td>'+
@@ -29561,7 +29595,8 @@ function openTaskForm(id, prefillClientId){
         searchableSelectWrap('<select id="tk-trip"><option value="">None</option>'+tripOpts+'</select>','Search trips...')+
         '<span id="tk-trip-link"></span>'+
       '</div>')+
-      fld('Description', '<textarea id="tk-desc" rows="3">'+(d.desc||'')+'</textarea>', true)+
+      fld('Description', '<textarea id="tk-desc" rows="3"></textarea>', true)+
+      '<div class="field full" id="tk-survey-email-wrap" style="display:none"><button type="button" class="cancel-btn" id="tk-survey-email" style="color:#2563eb;border-color:#2563eb">&#9993;&#65039; Open Survey Email in Outlook</button></div>'+
     '</div>'+
     '<div class="form-actions form-actions-sticky">'+
       '<button class="cancel-btn" id="modal-cancel">Cancel</button>'+
@@ -29587,6 +29622,8 @@ function openTaskForm(id, prefillClientId){
   $('modal-cancel').addEventListener('click', closeModal);
   $('modal-save-task').addEventListener('click', function(){ saveTask(this.dataset.id); });
   $('modal-save-new-task').addEventListener('click', function(){ saveTaskAndNew(this.dataset.id); });
+  setTaskDesc(d.desc||'');
+  $('tk-survey-email').addEventListener('click', openTaskSurveyEmail);
   $('tk-email').addEventListener('input', updateTaskEmailLinkDisplay);
   $('tk-client').addEventListener('change', refreshTaskEmailFromLinkedClients);
   $('tk-client').addEventListener('change', refreshTaskPhoneFromLinkedClients);
@@ -29928,7 +29965,7 @@ function saveTaskAndNew(id){
   var tripId = gv('tk-trip');
   var typeOverride = gv('tk-type');
   var noteType = gv('tk-note-type');
-  var desc = gv('tk-desc');
+  var desc = getTaskDesc();
 
   saveTask(id);
 
@@ -29950,7 +29987,7 @@ function saveTaskAndNew(id){
   var tripSel=document.getElementById('tk-trip'); if(tripSel) tripSel.value=tripId;
   var typeSel=document.getElementById('tk-type'); if(typeSel) typeSel.value=typeOverride;
   var noteTypeSel=document.getElementById('tk-note-type'); if(noteTypeSel) noteTypeSel.value=noteType;
-  document.getElementById('tk-desc').value = 'Follow-up to: "'+title+'"'+(desc?'\n'+desc:'');
+  setTaskDesc('Follow-up to: "'+title+'"'+(desc?'\n'+desc:''));
   document.getElementById('tk-title').focus();
 }
 
@@ -29985,7 +30022,7 @@ function saveTask(id){
     communityContactId: gv('tk-community-contact'),
     corporateContactId: gv('tk-corporate-contact'),
     tripId: gv('tk-trip'),
-    desc: gv('tk-desc')
+    desc: getTaskDesc()
   };
   if(id){
     db.planner = db.planner.map(function(t){return t.id===id?Object.assign({},t,data):t;});
