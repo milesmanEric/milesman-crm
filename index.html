@@ -219,6 +219,7 @@ tr:last-child td{border-bottom:none}
 .overlay.open{display:flex}
 .modal{background:#fff;border-radius:12px;border:1px solid #e5e7eb;padding:26px;width:620px;max-height:88vh;overflow-y:auto;box-shadow:0 20px 60px rgba(0,0,0,.15)}
 .modal-wide{width:880px}
+.modal-xwide{width:95vw;max-width:1200px}
 .modal-hdr{display:flex;justify-content:space-between;align-items:center;margin-bottom:18px;position:sticky;top:0;background:#fff;z-index:1;padding-bottom:8px;border-bottom:1px solid #f0f0f0}
 .modal-title{font-size:17px;font-weight:700;color:#111}
 .close-btn{background:none;border:none;cursor:pointer;color:#888;font-size:20px;font-family:inherit;line-height:1}
@@ -5933,8 +5934,8 @@ function openSubscriberReconcileModal(rows, mcConfigured, jpConfigured){
   $('modal').innerHTML =
     '<div class="modal-hdr"><div class="modal-title">Review Subscriber Mismatches ('+rows.length+')</div><button class="close-btn" id="modal-close">&#x2715;</button></div>'+
     '<div class="fg">'+
-      '<div style="font-size:12px;color:#666;margin-bottom:10px">These clients don\'t agree across CRM'+(mcConfigured?', Mailchimp':'')+(jpConfigured?', Jetpack/WordPress':'')+'. Pick an action for each row, then Apply. Jetpack removals can\'t be pushed automatically (no API for it) — they\'re queued for manual removal in WP Admin instead.</div>'+
-      '<div class="tbl-wrap" style="max-height:420px;overflow-y:auto"><table><thead><tr><th>Client</th><th>CRM</th>'+(mcConfigured?'<th>Mailchimp</th>':'')+(jpConfigured?'<th>Jetpack</th>':'')+'<th>Action</th></tr></thead><tbody>'+
+      '<div class="full" style="font-size:12px;color:#666;margin-bottom:10px">These clients don\'t agree across CRM'+(mcConfigured?', Mailchimp':'')+(jpConfigured?', Jetpack/WordPress':'')+'. Pick an action for each row, then Apply. Jetpack removals can\'t be pushed automatically (no API for it) — they\'re queued for manual removal in WP Admin instead.</div>'+
+      '<div class="tbl-wrap full" style="max-height:420px;overflow:auto"><table><thead><tr><th>Client</th><th>CRM</th>'+(mcConfigured?'<th>Mailchimp</th>':'')+(jpConfigured?'<th>Jetpack</th>':'')+'<th>Action</th></tr></thead><tbody>'+
       rows.map(function(r,i){
         return '<tr>'+
           '<td>'+escHtml(r.name||'')+'<div style="font-size:10px;color:#aaa">'+escHtml(r.email)+'</div></td>'+
@@ -5951,7 +5952,7 @@ function openSubscriberReconcileModal(rows, mcConfigured, jpConfigured){
       '</tbody></table></div>'+
     '</div>'+
     '<div class="form-actions form-actions-sticky"><button class="cancel-btn" id="modal-cancel">Close</button><button class="save-btn" id="sub-reconcile-apply">Apply</button></div>';
-  $('modal').classList.add('modal-wide');
+  $('modal').classList.add('modal-xwide');
   $('overlay').classList.add('open');
   $('modal-close').addEventListener('click', closeModal);
   $('modal-cancel').addEventListener('click', closeModal);
@@ -24654,7 +24655,7 @@ function runCombinedPointsReportForTripClients(){
   runPointsReport(ids);
 }
 
-function closeModal(){$('overlay').classList.remove('open');$('modal').classList.remove('modal-wide');}
+function closeModal(){$('overlay').classList.remove('open');$('modal').classList.remove('modal-wide','modal-xwide');}
 // Clicking the backdrop outside a modal is intentionally a no-op — an open
 // modal (Edit Client, Edit Task, etc.) can hold unsaved edits, and an
 // accidental click outside it used to discard them silently. Closing now
