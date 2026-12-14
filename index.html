@@ -12025,9 +12025,12 @@ function parseTripFormEmailText(flatText){
 //     way a Book a Trip companion is), each School -> a line in the trip
 //     notes, earliest audition date -> the trip's depart date.
 var AUDITION_FORM_EMAIL_SUBJECT_RE = /^New submission\b.*\bAudition travel$/i;
+// Post-trip survey emails now carry their own subject (set via _email.subject
+// in post-trip-survey.html); older ones still arrive as "...Book a trip".
+var POST_TRIP_SURVEY_EMAIL_SUBJECT_RE = /^Post-?trip survey\b/i;
 function isTripFormEmailSubject(subject){
   var s = (subject||'').trim();
-  return TRIPFORM_EMAIL_SUBJECT_RE.test(s) || AUDITION_FORM_EMAIL_SUBJECT_RE.test(s);
+  return TRIPFORM_EMAIL_SUBJECT_RE.test(s) || AUDITION_FORM_EMAIL_SUBJECT_RE.test(s) || POST_TRIP_SURVEY_EMAIL_SUBJECT_RE.test(s);
 }
 function buildAuditionFormFieldLabels(){
   var labels = ['Form','Student Name','Parent/Guardian Name','Email','Phone','Home Airport or City','Number of Travelers',
