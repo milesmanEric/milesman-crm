@@ -3606,94 +3606,118 @@ async function syncOutlook(){
   btn.disabled=false;
 }
 
-const SMS_QUEUE_FILENAME = 'milesman-sms-queue.json';
-// Compares by last-10-digits so E.164-formatted incoming numbers (from the
-// phone-forwarder app, e.g. "+15551234567") match however a client's phone
-// happens to be stored ("(555) 123-4567", "555.123.4567", etc.).
+// ── Text message sync (Google Messages bridge) ────────────────────────────
+// gmessages-bridge/ runs on the office PC, stays paired with the phone and
+// serves texts to this app over 127.0.0.1 only — nothing goes through the
+// cloud. We send it the client phone numbers and get back just their texts.
+// One note per client per conversation per clock hour; message ids already
+// logged live in db.autoTaskMarkers.gmsg so a Drive restore can't strand them.
+const TEXT_BRIDGE_URL = 'http://127.0.0.1:47615';
+const TEXT_SYNC_ON_KEY = 'mm_textbridge_on'; // set once a sync has worked on this device
+const TEXT_SYNC_START = new Date(2026,11,13); // history before logging began is not imported
+const TEXT_SYNC_WINDOW_DAYS = 90;
+let _textSyncRunning = false;
+let _textSignedOutWarned = false;
+// Compares by last-10-digits so E.164-formatted numbers ("+15551234567")
+// match however a client's phone happens to be stored ("(555) 123-4567").
 function last10Digits(phone){
   return (phone||'').replace(/\D/g,'').slice(-10);
 }
-async function findSmsQueueFile(token){
-  const q=encodeURIComponent("name='"+SMS_QUEUE_FILENAME+"' and trashed=false");
-  const r=await fetch('https://www.googleapis.com/drive/v3/files?q='+q+'&orderBy=modifiedTime desc&fields=files(id,name,modifiedTime)',{
-    headers:{Authorization:'Bearer '+token}
+function applyTextMessages(messages){
+  if(!db.autoTaskMarkers) db.autoTaskMarkers = {};
+  const marks = new Set(db.autoTaskMarkers.gmsg||[]);
+  const clientsByPhone = {};
+  db.clients.forEach(function(c){
+    const key = last10Digits(c.phone);
+    if(key.length===10) (clientsByPhone[key]=clientsByPhone[key]||[]).push(c);
   });
-  const d=await r.json();
-  return (d.files||[])[0]||null;
+  let added = 0;
+  const touched = new Set();
+  messages.slice().sort(function(a,b){return new Date(a.ts)-new Date(b.ts);}).forEach(function(m){
+    if(marks.has(m.id)) return;
+    const matched = new Set();
+    (m.phones||[]).forEach(function(p){ (clientsByPhone[last10Digits(p)]||[]).forEach(function(c){ matched.add(c); }); });
+    if(!matched.size) return;
+    const d = new Date(m.ts);
+    const time = d.toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'});
+    const gmKey = m.conversationId+'|'+d.getFullYear()+'-'+(d.getMonth()+1)+'-'+d.getDate()+'-'+d.getHours();
+    const sent = m.direction==='sent';
+    const who = sent ? 'Me' : (m.sender || (m.names||[])[0] || 'Them');
+    const body = [m.text, m.hasMedia?'[photo/attachment]':''].filter(Boolean).join(' ');
+    const line = time+' '+who+': '+body;
+    matched.forEach(function(c){
+      if(!c.notesLog) c.notesLog = [];
+      const note = c.notesLog.find(function(n){return n.gmKey===gmKey;});
+      if(note){
+        note.text = (note.text||'')+'\n'+line;
+      }else{
+        c.notesLog.push({
+          ts: d.toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'})+' '+time,
+          text: (m.isGroup?'Group chat with '+(m.names||[]).filter(Boolean).join(', ')+'\n':'')+line,
+          source: 'sms',
+          noteType: sent?'Text Message Sent':'Text Message Received',
+          gmKey: gmKey
+        });
+      }
+      touched.add(c);
+    });
+    marks.add(m.id);
+    added++;
+  });
+  touched.forEach(function(c){ c.notesLog.sort(function(a,b){return new Date(a.ts)-new Date(b.ts);}); });
+  if(added) db.autoTaskMarkers.gmsg = Array.from(marks).slice(-20000);
+  return {added:added, clients:touched.size};
+}
+// manual=true is the button: it always says what happened. The timer is silent
+// unless it logged something or the bridge has been signed out.
+async function runTextSync(manual){
+  if(_textSyncRunning || _dbDecryptFailed || !db || !db.clients) return;
+  const phones = db.clients.map(function(c){return last10Digits(c.phone);}).filter(function(p){return p.length===10;});
+  if(!phones.length){ if(manual) toast('Add clients with phone numbers first','err'); return; }
+  _textSyncRunning = true;
+  try{
+    const since = new Date(Math.max(TEXT_SYNC_START.getTime(), Date.now()-TEXT_SYNC_WINDOW_DAYS*86400000));
+    const ctl = new AbortController();
+    const timer = setTimeout(function(){ctl.abort();}, 30000); // first run waits on the browser's permission prompt
+    let data;
+    try{
+      const r = await fetch(TEXT_BRIDGE_URL+'/v1/texts',{
+        method:'POST', headers:{'Content-Type':'application/json'}, signal:ctl.signal,
+        body:JSON.stringify({phones:phones, since:since.toISOString().replace(/\.\d+Z$/,'Z')})
+      });
+      if(!r.ok) throw new Error('logger returned '+r.status);
+      data = await r.json();
+    }finally{ clearTimeout(timer); }
+    localStorage.setItem(TEXT_SYNC_ON_KEY,'1');
+    const res = applyTextMessages(data.messages||[]);
+    if(res.added){ saveDB(); render(); }
+    debugLog('Text sync: '+res.added+' new message(s) on '+res.clients+' client record(s)'+(data.signedOut?' — LOGGER SIGNED OUT':''));
+    if(data.signedOut && (manual || !_textSignedOutWarned)){
+      _textSignedOutWarned = true;
+      toast('Text logger is signed out — new texts are not being logged until it is paired again','err');
+    }else{
+      if(!data.signedOut) _textSignedOutWarned = false;
+      if(res.added) toast('Texts: logged '+res.added+' message'+(res.added!==1?'s':'')+' on '+res.clients+' client record'+(res.clients!==1?'s':''),'ok');
+      else if(manual) toast('No new client texts','ok');
+    }
+  }catch(e){
+    debugLog('Text sync failed: '+(e&&e.message||e));
+    if(manual) toast('Text logger not reachable — it has to be running on this PC, and Chrome has to allow this site to access apps on this device','err');
+  }finally{
+    _textSyncRunning = false;
+  }
 }
 async function syncTexts(){
   const btn=$('btn-sync-texts');
   const orig=btn.textContent;
   btn.textContent='Syncing...'; btn.disabled=true;
-  debugLog('=== Text Sync Started ===');
-  try{
-    localStorage.setItem('mm_drive_action','pending');
-    const token=await getDriveToken();
-    if(!token){
-      debugLog('No Drive token — redirecting to Google login');
-      btn.textContent=orig;btn.disabled=false;return;
-    }
-    debugLog('Text sync: token OK, searching for queue file...');
-    const file=await findSmsQueueFile(token);
-    if(!file){
-      debugLog('Text sync: no queue file found — no texts have been forwarded yet');
-      toast('No texts found — check your phone-forwarding app is set up','info');
-      btn.textContent=orig;btn.disabled=false;return;
-    }
-    const dr=await fetch('https://www.googleapis.com/drive/v3/files/'+file.id+'?alt=media',{
-      headers:{Authorization:'Bearer '+token}
-    });
-    if(!dr.ok){ throw new Error('Drive returned '+dr.status+' downloading queue file'); }
-    let queue;
-    try{ queue=JSON.parse(await dr.text()); }catch(e){ throw new Error('Queue file was not valid JSON'); }
-    if(!Array.isArray(queue)) queue=[];
-    debugLog('Text sync: '+queue.length+' queued message(s)');
-    if(!queue.length){
-      toast('No new texts to sync','ok');
-      btn.textContent=orig;btn.disabled=false;return;
-    }
-
-    const clientsByLast10={};
-    db.clients.forEach(function(c){
-      const key=last10Digits(c.phone);
-      if(key) clientsByLast10[key]=c;
-    });
-
-    let totalNew=0, unmatched=0;
-    queue.forEach(function(msg){
-      const key=last10Digits(msg.from);
-      const client=key && clientsByLast10[key];
-      if(!client){ unmatched++; debugLog('Text sync: no client match for '+msg.from); return; }
-      const dt=msg.receivedAt?new Date(msg.receivedAt):new Date();
-      const ts=dt.toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'})+' '+dt.toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'});
-      const note={ts:ts,text:msg.text||'',source:'sms',noteType:'Text Message Received'};
-      db.clients=db.clients.map(function(c){
-        if(c.id!==client.id) return c;
-        const notesLog=[...(c.notesLog||[]),note].sort(function(a,b){return new Date(a.ts)-new Date(b.ts);});
-        return Object.assign({},c,{notesLog:notesLog});
-      });
-      totalNew++;
-    });
-
-    // Clear the queue now that every message has been logged (or counted as
-    // unmatched) — leaving it un-cleared would re-log the same texts as new
-    // notes on every future sync.
-    const cr=await fetch('https://www.googleapis.com/upload/drive/v3/files/'+file.id+'?uploadType=media&fields=id',{
-      method:'PATCH',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:'[]'
-    });
-    if(!cr.ok){ debugLog('Text sync: WARNING — failed to clear queue file (status '+cr.status+'), next sync may re-log these'); }
-
-    saveDB();render();
-    btn.textContent=orig;btn.style.color='#059669';btn.style.borderColor='#6ee7b7';
-    debugLog('=== Text Sync Complete: '+totalNew+' new notes, '+unmatched+' unmatched ===');
-    toast(totalNew?('Synced '+totalNew+' text'+(totalNew===1?'':'s')+(unmatched?', '+unmatched+' from unknown number'+(unmatched===1?'':'s'):'')):('No matching clients for '+unmatched+' text'+(unmatched===1?'':'s')),totalNew?'ok':'err');
-  }catch(e){
-    debugLog('Text sync FATAL ERROR: '+e.message);
-    console.error('Text sync error:',e);
-    toast('Text sync failed: '+e.message,'err');
-    btn.textContent=orig;
-  }
-  btn.disabled=false;
+  await runTextSync(true);
+  btn.textContent=orig; btn.disabled=false;
+}
+// Only on devices where the button has worked once, so phones and other PCs
+// never get a permission prompt for a logger they don't have.
+function autoSyncTexts(){
+  if(localStorage.getItem(TEXT_SYNC_ON_KEY)) runTextSync(false);
 }
 
 // ── Google Drive ──────────────────────────────────────────────────────────
@@ -13183,8 +13207,8 @@ async function checkForNewRevenueReportEmails(silent){
   }
 }
 
-setInterval(function(){ checkForNewTripFormEmails(true); checkForNewContactFormEmails(true); checkForNewRevenueReportEmails(true); autoSyncMailchimpCampaigns(); checkForUpcomingBirthdays(); checkForUpcomingTripDepartures(); checkForTripReturns(); checkForUpcomingPaymentsDue(); autoUpdateTripStatusesByDate(); checkPendingMatchTasks(); enforceUnsubscribes(); },5*60*1000);
-setTimeout(function(){ checkForNewTripFormEmails(true); checkForNewContactFormEmails(true); checkForNewRevenueReportEmails(true); autoSyncMailchimpCampaigns(); checkForUpcomingBirthdays(); checkForUpcomingTripDepartures(); checkForTripReturns(); checkForUpcomingPaymentsDue(); autoUpdateTripStatusesByDate(); checkPendingMatchTasks(); enforceUnsubscribes(); },5000);
+setInterval(function(){ checkForNewTripFormEmails(true); checkForNewContactFormEmails(true); checkForNewRevenueReportEmails(true); autoSyncMailchimpCampaigns(); autoSyncTexts(); checkForUpcomingBirthdays(); checkForUpcomingTripDepartures(); checkForTripReturns(); checkForUpcomingPaymentsDue(); autoUpdateTripStatusesByDate(); checkPendingMatchTasks(); enforceUnsubscribes(); },5*60*1000);
+setTimeout(function(){ checkForNewTripFormEmails(true); checkForNewContactFormEmails(true); checkForNewRevenueReportEmails(true); autoSyncMailchimpCampaigns(); autoSyncTexts(); checkForUpcomingBirthdays(); checkForUpcomingTripDepartures(); checkForTripReturns(); checkForUpcomingPaymentsDue(); autoUpdateTripStatusesByDate(); checkPendingMatchTasks(); enforceUnsubscribes(); },5000);
 
 // Pending Import Matches / Pending Traveler Matches only show as a count on
 // the sidebar's Import menu, so nothing nudges you to clear them. This keeps

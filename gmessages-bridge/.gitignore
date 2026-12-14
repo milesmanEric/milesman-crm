@@ -1,0 +1,7 @@
+session.json
+messages.jsonl
+seen-ids.txt
+cookies.txt
+*.exe
+bridge.log
+*.bak
