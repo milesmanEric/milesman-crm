@@ -15436,6 +15436,18 @@ function fillTemplate(body, clients, referredClients){
     .replace(/{{referredName}}/g, referredNames)
     .replace(/{{surveyLink}}/g, surveyLink);
 }
+// A mailto: body is plain text, so it can't hide a URL behind link text. A
+// template with {{surveyLink}} goes out as HTML instead (copied to the
+// clipboard and pasted into Outlook), with the URL behind "Survey Link".
+function surveyEmailHtml(template, clients){
+  var url = fillTemplate('{{surveyLink}}', clients);
+  var text = fillTemplate(template.body.replace(/{{surveyLink}}/g, '[[SURVEY]]'), clients);
+  var link = '<a href="'+escHtml(url)+'" target="_blank" rel="noopener">Survey Link</a>';
+  var paragraphs = text.split('\n\n').map(function(p){
+    return '<p style="margin:0 0 12px">'+escHtml(p).replace(/\n/g,'<br>').replace(/\[\[SURVEY\]\]/g, link)+'</p>';
+  }).join('');
+  return '<div style="font-family:Calibri,Arial,sans-serif;font-size:11pt;color:#000;background:#fff">'+paragraphs+'</div>';
+}
 // Records one referral-credit row per (referrer, referred person) pair on
 // each referrer's client record — shown/edited in the Referral Credits
 // section of the client form (name, date, $100 default, used checkbox,
@@ -15717,7 +15729,7 @@ function renderEmail(){
 
   function isReferralTemplate(){ return !!(selTemplate && selTemplate.requiresReferral); }
 
-  function renderPreviewArea(toDisplay, subject, body, mailtoEmails, recipientClients, referredClientsForCredit){
+  function renderPreviewArea(toDisplay, subject, body, mailtoEmails, recipientClients, referredClientsForCredit, htmlBody){
     var area = document.getElementById('email-preview-area');
     area.innerHTML =
       '<div style="margin-bottom:10px">'+
@@ -15730,7 +15742,9 @@ function renderEmail(){
       '</div>'+
       '<div style="margin-bottom:12px">'+
         '<div style="font-size:11px;font-weight:600;color:#666;text-transform:uppercase;letter-spacing:.06em;margin-bottom:3px">Body</div>'+
-        '<div class="email-preview">'+body+'</div>'+
+        (htmlBody
+          ? '<div class="email-preview" style="white-space:normal">'+htmlBody+'</div>'
+          : '<div class="email-preview">'+body+'</div>')+
       '</div>'+
       '<div style="display:flex;gap:8px">'+
         '<button id="email-send-btn" style="padding:9px 20px;border-radius:8px;border:none;background:#2563eb;color:#fff;cursor:pointer;font-size:13px;font-weight:600;font-family:inherit">&#9993;&#65039; Open in Outlook</button>'+
@@ -15749,10 +15763,15 @@ function renderEmail(){
     }
 
     document.getElementById('email-send-btn').addEventListener('click',function(){
+      // If the copy fails, fall back to the plain-text body (full URL shown)
+      // rather than opening an empty draft.
+      var copied = !!htmlBody && copyHtmlToClipboard(htmlBody);
       var mailto='mailto:'+mailtoEmails.map(mailtoAddr).join(',')+
         '?subject='+encodeURIComponent(subject)+
-        '&body='+encodeURIComponent(body);
+        (copied ? '' : '&body='+encodeURIComponent(body));
       window.location.href=mailto;
+      if(copied) toast('Email copied — paste it into the Outlook message (Ctrl+V)','ok');
+      else if(htmlBody) toast('Could not copy the formatted email, so the draft shows the full survey address','err');
       var creditMsg = recordReferralCreditsOnce();
       if(creditMsg){
         saveDB();
@@ -15799,7 +15818,8 @@ function renderEmail(){
     var subject = fillTemplate(selTemplate.subject, selClients, null);
     var toDisplay = selClients.map(function(c){return c.email?c.name+' &lt;'+c.email+'&gt;':c.name+' (no email on file)';}).join(', ');
     var mailtoEmails = selClients.map(function(c){return c.email;}).filter(Boolean);
-    renderPreviewArea(toDisplay, subject, body, mailtoEmails, selClients);
+    var htmlBody = selTemplate.body.indexOf('{{surveyLink}}')===-1 ? '' : surveyEmailHtml(selTemplate, selClients);
+    renderPreviewArea(toDisplay, subject, body, mailtoEmails, selClients, null, htmlBody);
   }
 
   function bindClientChecklist(){
