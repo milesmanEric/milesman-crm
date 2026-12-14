@@ -5484,7 +5484,7 @@ async function mailchimpProxyPut(path, body){
 // directly doesn't get silently re-subscribed on the next sync pass; only
 // a genuinely new member gets created as subscribed.
 async function syncClientToMailchimp(client){
-  if(!client.email) return;
+  if(!client.email || optedOutBy(client.email)) return;
   // Uses the already-chosen audience only — never triggers the interactive
   // pickMailchimpList() picker here, since this can fire unattended from a
   // background sync (blog followers, Analytics tab load) and popping a
@@ -5531,7 +5531,7 @@ function autoSyncSubscriberToMailchimp(client){
 // `status_if_new` so it takes effect whether or not the member already
 // exists in the audience.
 async function setMailchimpSubscriberStatus(client, status){
-  if(!client.email) return;
+  if(!client.email || (status==='subscribed' && optedOutBy(client.email))) return;
   var listId = localStorage.getItem(MAILCHIMP_LIST_KEY);
   if(!listId) throw new Error('No Mailchimp audience selected yet — use "Sync Mailchimp Activity" once first');
   var hash = md5hex(client.email.trim().toLowerCase());
@@ -5611,7 +5611,16 @@ function disconnectJetpackSub(){
   render();
 }
 async function syncClientToJetpack(client){
-  if(!client.email) return;
+  if(!client.email || optedOutBy(client.email)) return;
+  // Jetpack sends a confirmation email, so ask Mailchimp first: someone who
+  // unsubscribed there must not get one.
+  var listId = localStorage.getItem(MAILCHIMP_LIST_KEY);
+  if(listId){
+    try{
+      var member = await mailchimpProxyGet('/lists/'+listId+'/members/'+md5hex(subEmail(client.email))+'?fields=status');
+      if(member && member.status==='unsubscribed') return;
+    }catch(e){ if(e.status!==404) throw e; }
+  }
   var creds = getJetpackSubCreds();
   if(!creds) throw new Error('Jetpack auto-subscribe not set up yet — use "Set Up Auto-Subscribe" on the Analytics tab first');
   const r = await fetch(jetpackSubEndpoint(), {
@@ -5879,6 +5888,110 @@ function clearJetpackRemovalFlag(clientId){
   saveDB();
 }
 
+// ── Unsubscribes override everything ────────────────────────────────────────
+// Someone who unsubscribes in Mailchimp or Jetpack is unsubscribed everywhere,
+// and nothing in the CRM may subscribe them again. Client fields:
+//   unsubscribedBy    'Mailchimp' | 'Jetpack' — locked, set only by them
+//   unsubscribedInCrm the Sub box was unticked here (can be ticked again)
+//   jetpackFollower   seen in Jetpack's list, so vanishing means they left
+// Jetpack has no unsubscribed list, hence jetpackFollower; and no removal API,
+// hence the manual-removal queue.
+function subEmail(v){ return (v||'').trim().toLowerCase(); }
+function optedOutBy(email){
+  var e = subEmail(email);
+  if(!e) return '';
+  var c = db.clients.find(function(x){ return x.unsubscribedBy && subEmail(x.email)===e; });
+  return c ? c.unsubscribedBy : '';
+}
+async function fetchMailchimpEmails(listId, status){
+  var emails = new Set();
+  for(var offset=0; offset<20000; offset+=1000){
+    var d = await mailchimpProxyGet('/lists/'+listId+'/members?status='+status+'&count=1000&offset='+offset+'&fields=members.email_address');
+    var members = (d && d.members) || [];
+    members.forEach(function(m){ emails.add(subEmail(m.email_address)); });
+    if(members.length<1000) return emails;
+  }
+  throw new Error('Mailchimp list too large to read completely');
+}
+// Pure decision step: updates the client records and returns what to push out.
+// mcSub/mcUnsub/jp are Sets of emails, or null when that source couldn't be
+// read completely (nothing is concluded from a source that wasn't read).
+function applyUnsubscribeRule(clients, mcSub, mcUnsub, jp){
+  var out = {changed:false, newly:[], toMailchimp:[], toJetpackQueue:[], jetpackHeld:0};
+  var vanished = jp ? clients.filter(function(c){
+    return c.jetpackFollower && !c.unsubscribedBy && !c.unsubscribedInCrm && subEmail(c.email) && !jp.has(subEmail(c.email));
+  }) : [];
+  // Many followers vanishing at once looks like a bad reply, not real
+  // unsubscribes, so none of them are acted on.
+  var seen = clients.filter(function(c){ return c.jetpackFollower; }).length;
+  if(vanished.length>Math.max(5, seen*0.2)){ out.jetpackHeld = vanished.length; vanished = []; }
+  var reasons = {};
+  vanished.forEach(function(c){ reasons[subEmail(c.email)] = 'Jetpack'; });
+  clients.forEach(function(c){
+    var e = subEmail(c.email);
+    if(!e) return;
+    if(mcUnsub && mcUnsub.has(e) && !c.unsubscribedInCrm) reasons[e] = 'Mailchimp';
+    if(c.unsubscribedBy) reasons[e] = reasons[e] || c.unsubscribedBy;
+  });
+  clients.forEach(function(c){
+    var e = subEmail(c.email);
+    if(!e) return;
+    if(jp && jp.has(e) && !c.jetpackFollower){ c.jetpackFollower = true; out.changed = true; }
+    var reason = reasons[e];
+    if(!reason) return;
+    // Re-joined Mailchimp on their own: the lock comes off.
+    if(c.unsubscribedBy==='Mailchimp' && mcSub && mcSub.has(e)){
+      c.unsubscribedBy = ''; c.unsubscribedAt = ''; out.changed = true; return;
+    }
+    if(!c.unsubscribedBy){
+      c.unsubscribedBy = reason; c.unsubscribedAt = today(); out.changed = true; out.newly.push(c);
+    }
+    if(c.isSubscriber){ c.isSubscriber = false; out.changed = true; }
+    if(mcSub && mcSub.has(e)) out.toMailchimp.push(c);
+    if(jp && jp.has(e)) out.toJetpackQueue.push(c);
+  });
+  return out;
+}
+var _unsubLastRun = 0, _unsubRunning = null;
+// Runs at start-up, every 30 minutes, and before every Sync Subscribers review.
+function enforceUnsubscribes(force){
+  if(_unsubRunning) return _unsubRunning;
+  if(!force && Date.now()-_unsubLastRun < 30*60*1000) return Promise.resolve();
+  var listId = localStorage.getItem(MAILCHIMP_LIST_KEY);
+  var wpToken = localStorage.getItem('mm_wp_token');
+  if((!listId && !wpToken) || !db.clients.length || _dbDecryptFailed || dbAppearsWiped()) return Promise.resolve();
+  var mc = listId
+    ? Promise.all([fetchMailchimpEmails(listId,'subscribed'), fetchMailchimpEmails(listId,'unsubscribed')])
+        .catch(function(e){ debugLog('Unsubscribe check: Mailchimp fetch failed — '+e.message); return null; })
+    : Promise.resolve(null);
+  var jp = wpToken
+    ? fetchAllWordpressFollowerPages(wpToken,'email').then(function(d){
+        if(!d || d.error || d.incomplete || !(d.subscribers||[]).length) return null;
+        return new Set(d.subscribers.map(function(x){ return subEmail(x.label); }));
+      }).catch(function(e){ debugLog('Unsubscribe check: Jetpack fetch failed — '+e.message); return null; })
+    : Promise.resolve(null);
+  _unsubRunning = Promise.all([mc, jp]).then(function(res){
+    _unsubLastRun = Date.now();
+    // Undo point first: applyUnsubscribeRule edits the records in place.
+    var before = JSON.stringify(db.clients);
+    var trial = applyUnsubscribeRule(JSON.parse(before), res[0]&&res[0][0], res[0]&&res[0][1], res[1]);
+    if(trial.changed && trial.newly.length) snapshot('Apply unsubscribes');
+    var out = applyUnsubscribeRule(db.clients, res[0]&&res[0][0], res[0]&&res[0][1], res[1]);
+    out.newly.forEach(function(c){
+      c.notesLog = (Array.isArray(c.notesLog)?c.notesLog:[]).concat([{ts:tsNow(), noteType:'General', text:'Unsubscribed through '+c.unsubscribedBy+' — marked unsubscribed everywhere.'}]);
+    });
+    out.toMailchimp.forEach(function(c){ pushMailchimpSubscriberChange(c, 'unsubscribed'); });
+    var queued = db.jetpackRemovalQueue.length;
+    out.toJetpackQueue.forEach(flagJetpackManualRemoval);
+    queued = db.jetpackRemovalQueue.length - queued;
+    if(out.changed){ saveDB(); if(out.newly.length || queued) render(); }
+    if(out.newly.length) toast(out.newly.length+' unsubscribed everywhere (they left through Mailchimp or Jetpack)'+(queued?' — '+queued+' to remove by hand in Jetpack, see Analytics':''),'ok');
+    if(out.jetpackHeld) debugLog('Unsubscribe check: '+out.jetpackHeld+' Jetpack followers vanished at once — ignored as a likely bad reply');
+  }).catch(function(e){
+    debugLog('Unsubscribe check failed: '+e.message);
+  }).then(function(){ _unsubRunning = null; });
+  return _unsubRunning;
+}
 // ── Subscriber Reconciliation ("Sync Subscribers" button on Clients page) ──
 // Real-time push (the Sub checkbox → Mailchimp/Jetpack) only catches
 // changes made IN the CRM. This catches the other direction too — someone
@@ -5895,19 +6008,19 @@ function reconcileSubscribers(){
     return;
   }
   toast('Checking Mailchimp and Jetpack subscriber lists…');
-  Promise.all([
-    listId ? mailchimpProxyGet('/lists/'+listId+'/members?status=subscribed&count=1000&fields=members.email_address').catch(function(e){ debugLog('Sync Subscribers: Mailchimp fetch failed — '+e.message); return null; }) : Promise.resolve(null),
+  // Unsubscribes are applied first, so the review only holds real choices.
+  enforceUnsubscribes(true).then(function(){ return Promise.all([
+    listId ? fetchMailchimpEmails(listId, 'subscribed').catch(function(e){ debugLog('Sync Subscribers: Mailchimp fetch failed — '+e.message); return null; }) : Promise.resolve(null),
     wpToken ? fetchAllWordpressFollowerPages(wpToken, 'email').catch(function(e){ debugLog('Sync Subscribers: Jetpack fetch failed — '+e.message); return null; }) : Promise.resolve(null)
-  ]).then(function(results){
-    var mcResp = results[0], jpResp = results[1];
+  ]); }).then(function(results){
+    var mcEmails = results[0], jpResp = results[1];
     var mcConfigured = !!listId, jpConfigured = !!wpToken;
-    var mcEmails = mcResp && !mcResp.error ? new Set((mcResp.members||[]).map(function(m){ return (m.email_address||'').toLowerCase(); })) : null;
-    var jpEmails = jpResp && !jpResp.error ? new Set((jpResp.subscribers||[]).map(function(s){ return (s.label||'').toLowerCase(); })) : null;
+    var jpEmails = jpResp && !jpResp.error && !jpResp.incomplete ? new Set((jpResp.subscribers||[]).map(function(s){ return (s.label||'').toLowerCase(); })) : null;
     if(mcConfigured && !mcEmails) toast('Mailchimp subscriber list could not be loaded — see Debug Log','err');
     if(jpConfigured && !jpEmails) toast('Jetpack subscriber list could not be loaded — see Debug Log','err');
     var rows = [];
     db.clients.forEach(function(c){
-      if(!c.email) return;
+      if(!c.email || optedOutBy(c.email)) return;
       var email = c.email.trim().toLowerCase();
       var crmSub = !!c.isSubscriber;
       var mcSub = mcEmails ? mcEmails.has(email) : null;
@@ -5915,7 +6028,7 @@ function reconcileSubscribers(){
       var known = [crmSub, mcSub, jpSub].filter(function(v){ return v!==null; });
       var allAgree = known.every(function(v){ return v===known[0]; });
       if(!allAgree){
-        rows.push({clientId:c.id, name:c.name, email:c.email, crmSub:crmSub, mcSub:mcSub, jpSub:jpSub, suggested: known.some(function(v){ return v===true; })});
+        rows.push({clientId:c.id, name:c.name, email:c.email, crmSub:crmSub, mcSub:mcSub, jpSub:jpSub, suggested: !c.unsubscribedInCrm && known.some(function(v){ return v===true; })});
       }
     });
     if(!rows.length){
@@ -5974,10 +6087,13 @@ function applySubscriberReconciliation(actions){
     var c = db.clients.find(function(x){ return x.id===a.row.clientId; });
     if(!c) return;
     if(a.action==='subscribe'){
+      if(optedOutBy(c.email)) return;
+      c.unsubscribedInCrm = false;
       if(!c.isSubscriber){ c.isSubscriber = true; subscribedCount++; }
       pushMailchimpSubscriberChange(c, 'subscribed');
       if(a.row.jpSub!==true) autoSyncSubscriberToJetpack(c);
     } else if(a.action==='unsubscribe'){
+      c.unsubscribedInCrm = true;
       if(c.isSubscriber){ c.isSubscriber = false; unsubscribedCount++; }
       pushMailchimpSubscriberChange(c, 'unsubscribed');
       if(a.row.jpSub===true){ flagJetpackManualRemoval(c); removalQueued++; }
@@ -13067,8 +13183,8 @@ async function checkForNewRevenueReportEmails(silent){
   }
 }
 
-setInterval(function(){ checkForNewTripFormEmails(true); checkForNewContactFormEmails(true); checkForNewRevenueReportEmails(true); autoSyncMailchimpCampaigns(); checkForUpcomingBirthdays(); checkForUpcomingTripDepartures(); checkForTripReturns(); checkForUpcomingPaymentsDue(); autoUpdateTripStatusesByDate(); checkPendingMatchTasks(); },5*60*1000);
-setTimeout(function(){ checkForNewTripFormEmails(true); checkForNewContactFormEmails(true); checkForNewRevenueReportEmails(true); autoSyncMailchimpCampaigns(); checkForUpcomingBirthdays(); checkForUpcomingTripDepartures(); checkForTripReturns(); checkForUpcomingPaymentsDue(); autoUpdateTripStatusesByDate(); checkPendingMatchTasks(); },5000);
+setInterval(function(){ checkForNewTripFormEmails(true); checkForNewContactFormEmails(true); checkForNewRevenueReportEmails(true); autoSyncMailchimpCampaigns(); checkForUpcomingBirthdays(); checkForUpcomingTripDepartures(); checkForTripReturns(); checkForUpcomingPaymentsDue(); autoUpdateTripStatusesByDate(); checkPendingMatchTasks(); enforceUnsubscribes(); },5*60*1000);
+setTimeout(function(){ checkForNewTripFormEmails(true); checkForNewContactFormEmails(true); checkForNewRevenueReportEmails(true); autoSyncMailchimpCampaigns(); checkForUpcomingBirthdays(); checkForUpcomingTripDepartures(); checkForTripReturns(); checkForUpcomingPaymentsDue(); autoUpdateTripStatusesByDate(); checkPendingMatchTasks(); enforceUnsubscribes(); },5000);
 
 // Pending Import Matches / Pending Traveler Matches only show as a count on
 // the sidebar's Import menu, so nothing nudges you to clear them. This keeps
@@ -19927,7 +20043,7 @@ function renderClients(){
       '<td><button class="trips-btn" data-edit="'+c.id+'">'+(c.notesLog||[]).length+' notes</button></td>'+
       '<td>'+(c.joined||'')+'</td>'+
       '<td style="text-align:center"><input type="checkbox" class="client-paying-cb" data-id="'+c.id+'" '+(c.isPayingClient?'checked':'')+' style="width:15px;height:15px;cursor:pointer"></td>'+
-      '<td style="text-align:center"><input type="checkbox" class="client-sub-cb" data-id="'+c.id+'" '+(c.isSubscriber?'checked':'')+' style="width:15px;height:15px;cursor:pointer"></td>'+
+      '<td style="text-align:center"><input type="checkbox" class="client-sub-cb" data-id="'+c.id+'" '+(c.isSubscriber?'checked':'')+(c.unsubscribedBy?' title="Unsubscribed through '+c.unsubscribedBy+'"':'')+' style="width:15px;height:15px;cursor:pointer"></td>'+
       '<td style="text-align:center">'+(c.termsSigned?'<span title="Terms and Conditions signed'+(c.termsSignedAt?' '+escHtml(String(c.termsSignedAt).slice(0,10)):'')+'" style="color:#16a34a;font-size:16px;font-weight:700">&#10003;</span>':'<span style="color:#d1d5db">&mdash;</span>')+'</td>'+
       '<td style="white-space:nowrap"><button class="icon-btn edit-client" data-id="'+c.id+'" style="color:#2563eb">&#9999;&#65039;</button><button class="icon-btn del-client" data-id="'+c.id+'" style="color:#dc2626">&#128465;&#65039;</button></td>'+
     '</tr>';}).join(''):'<tr><td colspan="10"><div class="empty">No clients found</div></td></tr>')+
@@ -20013,8 +20129,15 @@ function renderClients(){
     cb.addEventListener('change', function(){
       var c = db.clients.find(function(x){return x.id===cb.dataset.id;});
       if(c){
+        var lockedBy = optedOutBy(c.email);
+        if(cb.checked && lockedBy){
+          cb.checked = false;
+          toast(c.name+' unsubscribed through '+lockedBy+', so they can\'t be re-subscribed from the CRM','err');
+          return;
+        }
         var wasSubscriber = c.isSubscriber;
         c.isSubscriber = cb.checked;
+        c.unsubscribedInCrm = !cb.checked;
         saveDB();
         toast(c.name+(cb.checked?' marked as subscriber':' unmarked as subscriber'),'ok');
         if(cb.checked && !wasSubscriber){
@@ -21675,7 +21798,7 @@ function openClientForm(id){
       hotelCreditCardsGrid('fhcc',d.hotelCreditCards)+
       '<div class="field full" style="flex-direction:row;align-items:center;gap:24px;padding-top:6px">'+
         '<label style="display:flex;align-items:center;gap:6px;font-size:13px;color:#374151;text-transform:none;font-weight:500;cursor:pointer"><input type="checkbox" id="f-paying" '+(d.isPayingClient?'checked':'')+' style="width:15px;height:15px"> Paying Client</label>'+
-        '<label style="display:flex;align-items:center;gap:6px;font-size:13px;color:#374151;text-transform:none;font-weight:500;cursor:pointer"><input type="checkbox" id="f-subscriber" '+(d.isSubscriber?'checked':'')+' style="width:15px;height:15px"> Subscriber</label>'+
+        '<label style="display:flex;align-items:center;gap:6px;font-size:13px;color:#374151;text-transform:none;font-weight:500;cursor:pointer"><input type="checkbox" id="f-subscriber" '+(d.isSubscriber?'checked':'')+(d.unsubscribedBy?' disabled':'')+' style="width:15px;height:15px"> Subscriber'+(d.unsubscribedBy?' <span style="color:#991b1b;font-size:11px">(unsubscribed through '+d.unsubscribedBy+')</span>':'')+'</label>'+
         '<label style="display:flex;align-items:center;gap:6px;font-size:13px;color:#374151;text-transform:none;font-weight:500;cursor:pointer"><input type="checkbox" id="f-terms-signed" '+(d.termsSigned?'checked':'')+' style="width:15px;height:15px"> Terms and Conditions signed</label>'+
         '<label style="display:flex;align-items:center;gap:6px;font-size:13px;color:#374151;text-transform:none;font-weight:500;cursor:pointer"><input type="checkbox" id="f-audition-client" '+(d.isAuditionClient?'checked':'')+' style="width:15px;height:15px"> Audition Client</label>'+
       '</div>'+
@@ -24710,6 +24833,21 @@ function saveClient(id){
   const data={name:name,email:email,phone:gv('fp'),streetAddress:gv('fst'),city:gv('fcty'),state:gv('fstate'),zip:gv('fzip'),birthdate:gv('fbd'),countryOfCitizenship:gv('fcoc'),countryOfBirth:gv('fcob'),passportExpiration:gv('fped'),referredBy:referredBy,referredByDetail:referredByDetail,discounts:discountData.discounts,discountOther:discountData.discountOther,interests:interestData.interests,interestOther:interestData.interestOther,preferredAirline:gv('fpa'),preferredHotel:gv('fph'),preferredCruiseLine:gv('fpc'),mileageBalances:mileageBalances,hotelBalances:hotelBalances,cruiseBalances:cruiseBalances,carRentalBalances:carRentalBalances,trainBalance:trainBalance,creditCardBalances:creditCardBalances,airlineCreditCards:airlineCreditCards,hotelCreditCards:hotelCreditCards,notesLog:notesLog,isPayingClient:document.getElementById('f-paying')?document.getElementById('f-paying').checked:false,isSubscriber:document.getElementById('f-subscriber')?document.getElementById('f-subscriber').checked:false,termsSigned:document.getElementById('f-terms-signed')?document.getElementById('f-terms-signed').checked:false,isAuditionClient:document.getElementById('f-audition-client')?document.getElementById('f-audition-client').checked:false,okToText:document.getElementById('f-oktotext')?document.getElementById('f-oktotext').checked:false,attachments:window._currentClientAttachments||[],referralCredits:referralCredits};
   // Terms box may have changed: let the credit card form's check see it (see publishTermsIndex).
   setTimeout(publishTermsIndex, 1500);
+  var prior = id ? db.clients.find(function(c){return c.id===id;}) : null;
+  // A different email address is a different subscription.
+  var emailChanged = !!prior && subEmail(prior.email)!==subEmail(data.email);
+  if(emailChanged){
+    data.unsubscribedBy=''; data.unsubscribedAt=''; data.unsubscribedInCrm=false; data.jetpackFollower=false;
+  }
+  var lockedBy = (!emailChanged && prior && prior.unsubscribedBy) || optedOutBy(data.email);
+  if(lockedBy){ data.isSubscriber=false; data.unsubscribedBy=lockedBy; }
+  else if(prior && !!prior.isSubscriber!==data.isSubscriber){
+    data.unsubscribedInCrm = !data.isSubscriber;
+    // Same push as ticking the box on the Clients page.
+    var changedClient = Object.assign({}, prior, data);
+    if(data.isSubscriber){ pushMailchimpSubscriberChange(changedClient,'subscribed'); autoSyncSubscriberToJetpack(changedClient); }
+    else { autoUnsubscribeFromMailchimp(changedClient); flagJetpackManualRemoval(changedClient); }
+  }
   var resultId = id;
   if(id){
     db.clients=db.clients.map(function(c){return c.id===id?Object.assign({},c,data):c;});
@@ -28833,7 +28971,7 @@ function loadWordpressSearchTerms(token, containerId){
 function fetchAllWordpressFollowerPages(token, type, page, acc){
   page = page || 1;
   acc = acc || [];
-  if(page > 10) return Promise.resolve({subscribers: acc});
+  if(page > 100) return Promise.resolve({subscribers: acc, incomplete: true});
   var path = '/sites/'+WP_SITE+'/stats/followers?type='+type+'&page='+page;
   return fetch(WP_AUTH_SERVER+'/api/wordpress-stats?path='+encodeURIComponent(path), {
     headers: { Authorization: 'Bearer '+token }
@@ -28912,7 +29050,7 @@ function syncBlogFollowersToClients(token){
       var emailLower = email.toLowerCase();
       var existing = db.clients.find(function(c){ return (c.email||'').toLowerCase()===emailLower; });
       if(existing){
-        if(!existing.isSubscriber){
+        if(!existing.isSubscriber && !existing.unsubscribedInCrm && !optedOutBy(email)){
           if(!changed){ snapshot('Sync blog followers'); changed = true; }
           db.clients = db.clients.map(function(c){ return c.id===existing.id ? Object.assign({},c,{isSubscriber:true}) : c; });
           updated++;

@@ -318,11 +318,12 @@
 <hr>
 <h2 id="keeping-subscriber-counts-in-sync">Keeping subscriber counts in sync</h2>
 <p>The Subscriber checkbox, your Mailchimp audience, and your Jetpack follower list are three separate lists, and normally they stay in sync automatically: checking or unchecking Subscriber on a client pushes that change out to Mailchimp (a real subscribe/unsubscribe) and to Jetpack (subscribe automatically; unsubscribe gets queued for the manual step above).</p>
+<p><strong>An unsubscribe always wins.</strong> If someone unsubscribes in Mailchimp or Jetpack, the CRM unsubscribes them everywhere on its own and won&#39;t let them be subscribed again. Jetpack can&#39;t remove people automatically, so finish those from the &quot;Needs Manual Removal&quot; list on the Analytics tab. They can only come back by re-joining Mailchimp themselves.</p>
 <p>What that automatic push <strong>can&#39;t</strong> catch is a change made on the <em>other</em> end — someone clicking &quot;unsubscribe&quot; at the bottom of a Mailchimp email, or being added/removed as a Jetpack follower some other way. For that, use <strong>Sync Subscribers</strong>, the button on the Clients page toolbar:</p>
 <ol>
 <li>Click it. It checks your current Mailchimp and Jetpack subscriber lists against every client&#39;s Sub checkbox (you need at least one of Mailchimp or WordPress connected for this to have anything to compare against).</li>
 <li>If everything already matches, it just tells you so — nothing to do.</li>
-<li>If anything&#39;s out of sync, it opens a review list: one row per client who doesn&#39;t match, showing where they stand in the CRM, Mailchimp, and Jetpack, with a suggested action already picked for each row (leaning toward keeping someone subscribed rather than accidentally dropping them, since that&#39;s the safer default). <strong>Nothing changes until you click Apply</strong> — review each row, change any action you disagree with (Mark Subscribed / Mark Unsubscribed / Skip), then apply.</li>
+<li>If anything&#39;s out of sync, it opens a review list: one row per client who doesn&#39;t match, showing where they stand in the CRM, Mailchimp, and Jetpack, with a suggested action already picked for each row. <strong>Nothing changes until you click Apply</strong> — review each row, change any action you disagree with (Mark Subscribed / Mark Unsubscribed / Skip), then apply.</li>
 <li>Applying pushes the real changes the same way the checkbox does — including queuing any Jetpack removals for the manual step, if that&#39;s what a row needs.</li>
 </ol>
 <p>The Clients page also shows a small red count on the Sync Subscribers button whenever there are pending manual Jetpack removals waiting, so it&#39;s hard to miss that step.</p>
