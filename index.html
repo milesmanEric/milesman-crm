@@ -22759,6 +22759,7 @@ function hotelEntryRowInnerHtml(entry){
   return '<div style="display:flex;justify-content:flex-end;gap:14px;margin-bottom:4px">'+
       '<button type="button" class="hotel-entry-portal-btn" data-portal="marriott" title="Opens the Marriott travel-agent portal and copies a ready-made booking request for Claude (Marriott, Ritz-Carlton and W Hotels)" style="background:none;border:none;color:#2563eb;cursor:pointer;font-size:12px">&#127976; Book at Marriott Portal</button>'+
       '<button type="button" class="hotel-entry-portal-btn" data-portal="hilton" title="Opens the Hilton travel-agent portal and copies a ready-made booking request for Claude (Hilton and Conrad)" style="background:none;border:none;color:#2563eb;cursor:pointer;font-size:12px">&#127976; Book at Hilton Portal</button>'+
+      '<button type="button" class="hotel-entry-portal-btn" data-portal="hyatt" title="Opens Hyatt (sign in to World of Hyatt for advisor rates) and copies a ready-made booking request for Claude" style="background:none;border:none;color:#2563eb;cursor:pointer;font-size:12px">&#127976; Book at Hyatt Portal</button>'+
       '<button type="button" class="hotel-entry-voucher-btn" style="background:none;border:none;color:#2563eb;cursor:pointer;font-size:12px">&#129534; Net Rate Voucher</button>'+
       '<button type="button" class="del-hotel-entry-btn" style="background:none;border:none;color:#dc2626;cursor:pointer;font-size:12px">&#128465;&#65039; Remove</button>'+
     '</div>'+
@@ -22963,7 +22964,12 @@ async function createNetRateHotelVoucher(row){
 // Hilton and Conrad share the Hilton portal (same as the Agent Login links).
 const HOTEL_PORTALS = {
   marriott: {name:'Marriott', url:'https://travelagents.marriott.com', brands:['Marriott','Ritz-Carlton','W Hotels']},
-  hilton:   {name:'Hilton',   url:'https://travelagents.hilton.com',   brands:['Hilton','Conrad']}
+  hilton:   {name:'Hilton',   url:'https://travelagents.hilton.com',   brands:['Hilton','Conrad']},
+  // Hyatt has no separate agent booking portal — advisors book on hyatt.com
+  // signed in to their World of Hyatt account (with their IATA/TIDS/CLIA
+  // number on it) to see advisor rates.
+  hyatt:    {name:'Hyatt',    url:'https://www.hyatt.com/en-US/member/sign-in', brands:['Hyatt'],
+             note:'Hyatt has no separate agent portal: book on hyatt.com while signed in to my World of Hyatt account so advisor rates apply.'}
 };
 function hotelPortalBookingPrompt(portal, guestNames, entry){
   var checkOut = (entry.checkInDate && entry.nights) ? addDaysToDateStr(entry.checkInDate, entry.nights) : '';
@@ -22980,6 +22986,7 @@ function hotelPortalBookingPrompt(portal, guestNames, entry){
   if(entry.notes) lines.push('Notes: '+entry.notes);
   lines.push('',
     'Fill in the search and booking forms from the details above.',
+    portal.note || '',
     'If I am not logged in, stop and let me sign in myself — do not enter any password.',
     'STOP before the final confirm/payment step and show me what you filled in so I can review it.',
     'Once I confirm and it is booked, tell me the confirmation number so I can save it on the trip.');
