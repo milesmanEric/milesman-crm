@@ -22850,11 +22850,37 @@ function hotelPropertyFieldWithAddBtnHtml(selectHtml, addBtnClass, addBtnId){
 // — the click handler (see bindBookedTripDetailsListeners) reads whatever's
 // already typed into this field's own search input, so there's only ever
 // one place to type the name.
-function hotelBrandFieldWithAddBtnHtml(selectHtml, addBtnClass){
+function hotelBrandFieldWithAddBtnHtml(selectHtml, addBtnClass, addBtnId){
   return '<div style="display:flex;gap:6px;align-items:flex-start">'+
     '<div style="flex:1">'+searchableSelectWrap(selectHtml,'Search hotels...')+'</div>'+
-    '<button type="button" class="'+addBtnClass+'" title="Add the hotel typed above as a new Hotel supplier" style="padding:5px 10px;border-radius:6px;border:1px solid #d1d5db;background:#fff;color:#2563eb;cursor:pointer;font-size:11px;font-family:inherit;white-space:nowrap;height:34px">+ Add</button>'+
+    '<button type="button" '+(addBtnId?'id="'+addBtnId+'" ':'')+(addBtnClass?'class="'+addBtnClass+'" ':'')+'title="Add the hotel typed above as a new Hotel supplier" style="padding:5px 10px;border-radius:6px;border:1px solid #d1d5db;background:#fff;color:#2563eb;cursor:pointer;font-size:11px;font-family:inherit;white-space:nowrap;height:34px">+ Add</button>'+
   '</div>';
+}
+// Adds the hotel name typed into a Hotel Brand picklist's own search box as
+// a new Hotel supplier (or just selects it if it already exists) — shared by
+// the "+ Add" button on the trip's top-level Hotel Brand field and on each
+// Booked Trip Details hotel entry.
+function addTypedHotelBrand(brandSel){
+  if(!brandSel) return;
+  var brandWrap = brandSel.closest('.searchable-select');
+  var typedName = ((brandWrap && brandWrap.querySelector('.searchable-select-input'))||{}).value||'';
+  typedName = typedName.trim();
+  if(!typedName){ toast('Type a hotel name first','err'); return; }
+  var finalName = hotelBrandList().find(function(n){ return n.toLowerCase()===typedName.toLowerCase(); });
+  if(!finalName){
+    snapshot('Add hotel supplier');
+    db.vendors.push({id:newId('V',db.vendors), name:typedName, type:'Supplier', category:'Hotel', notesLog:[], clientIds:[], properties:[]});
+    syncAgentPortalsToSuppliers();
+    saveDB();
+    toast(typedName+' added as a new Hotel supplier','ok');
+    finalName = typedName;
+  } else {
+    toast(finalName+' already exists — selected it','ok');
+  }
+  brandSel.innerHTML = '<option value="">'+(brandSel.id==='tho'?'Select...':'-- Select --')+'</option>'+selOpts(hotelBrandList(), finalName);
+  brandSel.value = finalName;
+  if(brandWrap) ssSyncInputToSelect(brandWrap);
+  brandSel.dispatchEvent(new Event('change', {bubbles:true}));
 }
 function hotelEntryRowInnerHtml(entry){
   entry = entry || {};
@@ -24349,26 +24375,7 @@ function bindBookedTripDetailsListeners(){
       var addBrandBtn = e.target.closest ? e.target.closest('.hotel-entry-add-brand-btn') : null;
       if(!addBrandBtn) return;
       var row = addBrandBtn.closest('.hotel-entry-row');
-      var brandSel = row && row.querySelector('.hotel-entry-brand');
-      if(!brandSel) return;
-      var brandWrap = brandSel.closest('.searchable-select');
-      var typedName = ((brandWrap && brandWrap.querySelector('.searchable-select-input'))||{}).value||'';
-      typedName = typedName.trim();
-      if(!typedName){ toast('Type a hotel name first','err'); return; }
-      var finalName = hotelBrandList().find(function(n){ return n.toLowerCase()===typedName.toLowerCase(); });
-      if(!finalName){
-        snapshot('Add hotel supplier');
-        db.vendors.push({id:newId('V',db.vendors), name:typedName, type:'Supplier', category:'Hotel', notesLog:[], clientIds:[], properties:[]});
-        saveDB();
-        toast(typedName+' added as a new Hotel supplier','ok');
-        finalName = typedName;
-      } else {
-        toast(finalName+' already exists — selected it','ok');
-      }
-      brandSel.innerHTML = '<option value="">-- Select --</option>'+selOpts(hotelBrandList(), finalName);
-      brandSel.value = finalName;
-      if(brandWrap) ssSyncInputToSelect(brandWrap);
-      brandSel.dispatchEvent(new Event('change', {bubbles:true}));
+      addTypedHotelBrand(row && row.querySelector('.hotel-entry-brand'));
     });
     // Each hotel entry has its own nested Points Used list (unlike every
     // other section's single, section-level list) — delegated here at the
@@ -24726,7 +24733,7 @@ function openTripForm(id){
       fld('Depart Date',inp('tdd','date',d.departDate))+fld('Return Date',inp('trd','date',d.returnDate))+
       fld('Status',sel('tst',STATUSES,d.status||'Planning'))+fld('Trip Type',sel('tty',TYPES,d.type||'Leisure'))+
       fld('Airline',sel('tai',AIRLINES,d.airline))+fld('Class of Service',sel('tcl',CLASSES,d.flightClass||'Economy'))+
-      fld('Hotel Brand',sel('tho',hotelBrandList(),d.hotel))+fld('Hotel Property',hotelPropertyFieldWithAddBtnHtml('<select id="thp">'+hotelPropertyOptionsHtml(d.hotel,d.hotelProperty)+'</select>',null,'btn-add-hotel-property'))+fld('Hotel Nights',inp('thn','number',d.hotelNights||0))+
+      fld('Hotel Brand',hotelBrandFieldWithAddBtnHtml(sel('tho',hotelBrandList(),d.hotel),null,'btn-add-hotel-brand'))+fld('Hotel Property',hotelPropertyFieldWithAddBtnHtml('<select id="thp">'+hotelPropertyOptionsHtml(d.hotel,d.hotelProperty)+'</select>',null,'btn-add-hotel-property'))+fld('Hotel Nights',inp('thn','number',d.hotelNights||0))+
       hotelCertificatesFieldHtml(d.hotelCertificates)+
       fld('Cruise Line',sel('tcr',CRUISE_LINES,d.cruiseLine))+fld('Ship Name','<select id="tship">'+shipOptionsHtml(d.cruiseLine,d.shipName)+'</select>')+
       '<div id="tvv-wrap" style="display:'+(d.cruiseLine==='Virgin Voyages'?'contents':'none')+'">'+fld('Virgin Voyages Voucher Expiry (MNVV)',inp('tvv-exp','date',d.vvVoucherExpiry))+'</div>'+
@@ -24796,6 +24803,8 @@ function openTripForm(id){
       if(propWrap) ssSyncInputToSelect(propWrap);
     }
   });
+  var addHotelBrandBtn = document.getElementById('btn-add-hotel-brand');
+  if(addHotelBrandBtn) addHotelBrandBtn.addEventListener('click',function(){ addTypedHotelBrand(document.getElementById('tho')); });
   var addHotelPropBtn = document.getElementById('btn-add-hotel-property');
   if(addHotelPropBtn) addHotelPropBtn.addEventListener('click',function(){
     var hotelBrand = document.getElementById('tho').value;
