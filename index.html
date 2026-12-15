@@ -2104,6 +2104,48 @@ function scheduleSupplierLogoLookup(){
     fetchMissingSupplierLogos(false, true).catch(function(e){ debugLog('Supplier logo lookup error: '+e.message); });
   }, 4000);
 }
+// Commission rates on the supplier form — any number of rows, each a
+// free-text Type (e.g. "Cruise — new booking", "Hotel — preferred") and a
+// Commission %. Saved as supplier.commissionRates = [{type, percent}].
+function commissionRowHtml(r){
+  r = r || {};
+  var inp = 'style="padding:7px 9px;border:1px solid #d1d5db;border-radius:7px;font-size:13px;font-family:inherit"';
+  return '<div class="vcomm-row" style="display:flex;gap:8px;align-items:center;margin-bottom:6px">'+
+    '<input class="vcomm-type" type="text" placeholder="Type (e.g. Cruise, Preferred hotel)" value="'+escHtml(r.type||'')+'" '+inp.replace('style="','style="flex:1;')+'>'+
+    '<input class="vcomm-pct" type="number" step="0.01" min="0" max="100" placeholder="%" value="'+escHtml(r.percent==null?'':String(r.percent))+'" '+inp.replace('style="','style="width:90px;')+'>'+
+    '<span style="color:#888">%</span>'+
+    '<button type="button" class="vcomm-del" title="Remove this row" style="background:none;border:none;color:#dc2626;cursor:pointer;font-size:16px">&#128465;&#65039;</button>'+
+  '</div>';
+}
+function commissionFieldHtml(d){
+  var rows = (Array.isArray(d.commissionRates) && d.commissionRates.length) ? d.commissionRates : [{}];
+  return '<div class="field full"><label>Commission %</label>'+
+    '<div id="vcomm-rows">'+rows.map(commissionRowHtml).join('')+'</div>'+
+    '<button type="button" id="vcomm-add" style="padding:5px 14px;border-radius:7px;border:1px solid #d1d5db;background:#fff;color:#2563eb;cursor:pointer;font-size:12px;font-family:inherit">+ Add Row</button>'+
+  '</div>';
+}
+function bindCommissionField(){
+  var wrap = document.getElementById('vcomm-rows');
+  var add = document.getElementById('vcomm-add');
+  if(!wrap || !add) return;
+  add.addEventListener('click', function(){
+    wrap.insertAdjacentHTML('beforeend', commissionRowHtml({}));
+    var last = wrap.querySelector('.vcomm-row:last-child .vcomm-type'); if(last) last.focus();
+  });
+  wrap.addEventListener('click', function(e){
+    var del = e.target.closest ? e.target.closest('.vcomm-del') : null;
+    if(!del) return;
+    var row = del.closest('.vcomm-row'); if(row) row.remove();
+    if(!wrap.querySelector('.vcomm-row')) wrap.insertAdjacentHTML('beforeend', commissionRowHtml({}));
+  });
+}
+function readCommissionRates(){
+  return Array.from(document.querySelectorAll('#vcomm-rows .vcomm-row')).map(function(row){
+    var type = ((row.querySelector('.vcomm-type')||{}).value||'').trim();
+    var raw = ((row.querySelector('.vcomm-pct')||{}).value||'').trim();
+    return {type:type, percent: raw===''?null:Number(raw)};
+  }).filter(function(r){ return r.type || r.percent!==null; });
+}
 function supplierLogoFieldHtml(d, id){
   var tbl = SUPPLIER_LOGO_TABLES[d.category];
   var shown = d.logoDataUri || (tbl && d.name && tbl[d.name]) || '';
@@ -17574,6 +17616,7 @@ function openVendorForm(id){
       agentPortalsFieldHtml(d)+
       fld('City', inp('vcity','text',d.city,''))+
       fld('Country', inp('vcountry','text',d.country,''))+
+      commissionFieldHtml(d)+
       '<div class="field full"><label>Notes</label><textarea id="vno" rows="2">'+(d.notes||'')+'</textarea></div>'+
       // Used to be hidden unless Type==='Referral Partner', on the
       // assumption only referral partners ever needed manual client links —
@@ -17823,6 +17866,7 @@ function openVendorForm(id){
     });
   });
   if(id) bindSupplierLogoField(id);
+  bindCommissionField();
   $('btn-add-vendor-contact').addEventListener('click', function(){
     var vid = id;
     if(!vid){
@@ -18067,7 +18111,7 @@ function saveVendor(id){
   var data = {
     name:name, type:gv('vtype'), category:gv('vcat'),
     notesLog:notesLog, contactName:gv('vcn'), email:gv('vem'), phone:gv('vph'),
-    website:gv('vwb'), city:gv('vcity'), country:gv('vcountry'), notes:gv('vno'), clientIds:clientIds
+    website:gv('vwb'), city:gv('vcity'), country:gv('vcountry'), notes:gv('vno'), clientIds:clientIds, commissionRates:readCommissionRates()
   };
   // Only present on a Hotel-category supplier's form — null (not an empty
   // array) when the section wasn't shown at all, so switching a supplier's
