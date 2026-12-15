@@ -1951,6 +1951,215 @@ const BHTP_LOGO_DATA_URI = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAKIAAA
 const INSURANCE_LOGOS = {
   'BHTP': BHTP_LOGO_DATA_URI
 };
+
+// ── Supplier logos for confirmation / quote emails ────────────────────────
+// Email Itinerary, Trip Confirmation and Email Quote cards look a brand's
+// logo up by name in the *_LOGOS tables above (hardcoded for the common
+// brands). A supplier added later has no entry, so it showed with no logo.
+// Now each supplier record can carry its own logo (supplier.logoDataUri,
+// embedded as a small PNG data URI so it survives copy/paste into Outlook
+// like the built-in ones), and applySupplierLogosToTables() adds those to
+// the matching table under the supplier's name — never overriding a logo the
+// tables already have.
+// Where logos come from: Wikipedia/Wikimedia Commons (free-licensed
+// logo files, same sourcing rule as the built-in logos; Wikimedia is the
+// only logo source a browser can read without a server). The search looks
+// for the supplier's article, then a "logo" file on it. Many small
+// suppliers (boutique hotels, local tour companies) simply have no
+// Wikipedia logo — those are marked "checked" and can be uploaded by hand on
+// the supplier's form instead.
+const SUPPLIER_LOGO_TABLES = {
+  'Hotel':HOTEL_LOGOS, 'Airline':AIRLINE_LOGOS, 'Cruise Line':CRUISE_LOGOS,
+  'Car Rental':CAR_RENTAL_LOGOS, 'Tour Operator':TOUR_LOGOS, 'Train':TRAIN_LOGOS,
+  'Insurance':INSURANCE_LOGOS
+};
+const SUPPLIER_LOGO_HINTS = {
+  'Hotel':'hotel', 'Airline':'airline', 'Cruise Line':'cruise line',
+  'Car Rental':'car rental', 'Tour Operator':'tour operator', 'Train':'railway',
+  'Insurance':'insurance'
+};
+function applySupplierLogosToTables(){
+  (db.vendors||[]).forEach(function(v){
+    var t = SUPPLIER_LOGO_TABLES[v.category];
+    if(t && v.name && v.logoDataUri && !t[v.name]) t[v.name] = v.logoDataUri;
+  });
+  _emailLogoPngTablesCache = null;
+}
+function supplierHasLogo(v){
+  var t = SUPPLIER_LOGO_TABLES[v.category];
+  return !!(v.logoDataUri || (t && v.name && t[v.name]));
+}
+async function supplierLogoWikiJson(params){
+  var r = await fetch('https://en.wikipedia.org/w/api.php?'+new URLSearchParams(Object.assign({format:'json', origin:'*'}, params)));
+  if(r.status===429){ var e429 = new Error('Wikipedia is rate-limiting requests'); e429.rateLimited = true; throw e429; }
+  if(!r.ok) throw new Error('Wikipedia returned '+r.status);
+  return r.json();
+}
+// Shrinks any image blob to a PNG data URI at most 360px wide (keeps the
+// database small and email-friendly).
+function logoBlobToPngDataUri(blob){
+  return new Promise(function(resolve, reject){
+    var url = URL.createObjectURL(blob);
+    var img = new Image();
+    img.onload = function(){
+      try{
+        var scale = Math.min(1, 360/(img.naturalWidth||360));
+        var w = Math.max(1, Math.round((img.naturalWidth||360)*scale)), h = Math.max(1, Math.round((img.naturalHeight||120)*scale));
+        var c = document.createElement('canvas'); c.width = w; c.height = h;
+        c.getContext('2d').drawImage(img, 0, 0, w, h);
+        URL.revokeObjectURL(url);
+        resolve(c.toDataURL('image/png'));
+      }catch(e){ URL.revokeObjectURL(url); reject(e); }
+    };
+    img.onerror = function(){ URL.revokeObjectURL(url); reject(new Error('Image could not be read')); };
+    img.src = url;
+  });
+}
+async function findSupplierLogo(v){
+  var vKey = agentPortalKey(v.name);
+  if(!vKey) return null;
+  var hint = SUPPLIER_LOGO_HINTS[v.category] || '';
+  var search = await supplierLogoWikiJson({action:'query', list:'search', srsearch:v.name+' '+hint, srlimit:'5', srnamespace:'0'});
+  var titles = ((search.query||{}).search||[]).map(function(x){ return x.title; }).filter(function(t){
+    var tk = agentPortalKey(t);
+    return tk.length>=3 && (tk.indexOf(vKey)!==-1 || vKey.indexOf(tk)!==-1);
+  }).slice(0,2);
+  var firstWord = vKey.split(' ')[0];
+  for(var i=0;i<titles.length;i++){
+    var imgs = await supplierLogoWikiJson({action:'query', prop:'images', titles:titles[i], imlimit:'100'});
+    var pages = (imgs.query||{}).pages||{};
+    var files = [];
+    Object.keys(pages).forEach(function(k){ (pages[k].images||[]).forEach(function(im){ files.push(im.title); }); });
+    var cands = files.filter(function(f){
+      return /logo|wordmark/i.test(f) && /\.(svg|png)$/i.test(f) &&
+        !/icon|favicon|flag|map|commons-logo|wikimedia|wiki-logo|wikipedia|ambox|question|symbol|padlock|nuvola|oojs|folder|wiktionary|wikiquote|wikidata|portal|crystal|edit-/i.test(f);
+    }).map(function(f){
+      var fk = agentPortalKey(f);
+      return {f:f, score:(fk.indexOf(firstWord)!==-1?4:0) + (/\.svg$/i.test(f)?2:0) - f.length/100};
+    }).sort(function(a,b){ return b.score-a.score; });
+    for(var j=0;j<Math.min(2,cands.length);j++){
+      var info = await supplierLogoWikiJson({action:'query', prop:'imageinfo', titles:cands[j].f, iiprop:'url|mime', iiurlwidth:'400'});
+      var ip = (info.query||{}).pages||{};
+      var ii = null;
+      Object.keys(ip).forEach(function(k){ if(ip[k].imageinfo && ip[k].imageinfo[0]) ii = ip[k].imageinfo[0]; });
+      if(!ii) continue;
+      var imgRes = await fetch(ii.thumburl || ii.url);
+      if(imgRes.status===429){ var e = new Error('Wikimedia is rate-limiting requests'); e.rateLimited = true; throw e; }
+      if(!imgRes.ok) continue;
+      var blob = await imgRes.blob();
+      if(!/^image\//.test(blob.type)) continue;
+      var dataUri = await logoBlobToPngDataUri(blob);
+      if(dataUri && dataUri.length < 200000) return {dataUri:dataUri, source:'https://en.wikipedia.org/wiki/'+encodeURIComponent(titles[i].replace(/ /g,'_'))};
+    }
+  }
+  return null;
+}
+var _supplierLogoRun = null;
+// Looks up logos for suppliers that don't have one (built-in tables count).
+// force=false (the automatic runs) skips suppliers already checked once and
+// found nothing; force=true (the Suppliers page button) retries those too.
+// One run at a time, politely paced; stops early if Wikimedia rate-limits.
+function fetchMissingSupplierLogos(force, quiet){
+  if(_supplierLogoRun) return _supplierLogoRun;
+  if(_dbDecryptFailed || !navigator.onLine) return Promise.resolve({found:0, missed:0, total:0});
+  var todo = (db.vendors||[]).filter(function(v){
+    return v.name && !supplierHasLogo(v) && (force || !v.logoCheckedAt);
+  });
+  if(!todo.length) return Promise.resolve({found:0, missed:0, total:0});
+  if(!quiet) toast('Looking up logos for '+todo.length+' supplier'+(todo.length!==1?'s':'')+'…');
+  _supplierLogoRun = (async function(){
+    var found = 0, missed = 0, stopped = false;
+    for(var i=0;i<todo.length;i++){
+      var v = db.vendors.find(function(x){ return x.id===todo[i].id; });
+      if(!v) continue;
+      try{
+        var r = await findSupplierLogo(v);
+        v.logoCheckedAt = new Date().toISOString();
+        if(r){ v.logoDataUri = r.dataUri; v.logoSource = r.source; found++; } else { missed++; }
+      }catch(e){
+        debugLog('Supplier logo lookup failed for "'+v.name+'": '+e.message);
+        if(e.rateLimited){ stopped = true; break; }
+        // network/other error: leave unchecked so it retries next time
+      }
+      await new Promise(function(res){ setTimeout(res, 700); });
+    }
+    if(found){ applySupplierLogosToTables(); }
+    if(found || missed){ saveDB(); }
+    debugLog('Supplier logos: found '+found+', none on Wikipedia for '+missed+(stopped?' (stopped early: rate-limited)':''));
+    if(!quiet || found) toast('Supplier logos: found '+found+(missed?', none found for '+missed:'')+(stopped?' — stopped early, try again later':''), found?'ok':'err');
+    if(found && view==='vendors') render();
+    return {found:found, missed:missed, total:todo.length};
+  })().then(function(r){ _supplierLogoRun = null; return r; }, function(e){ _supplierLogoRun = null; throw e; });
+  return _supplierLogoRun;
+}
+var _supplierLogoTimer = null;
+// Called after every save: any supplier added since (by the form, a
+// revenue import, the assistant, or "+ Add" hotel) gets its logo looked up
+// in the background a few seconds later.
+function scheduleSupplierLogoLookup(){
+  if(_supplierLogoRun || _supplierLogoTimer) return;
+  if(!(db.vendors||[]).some(function(v){ return v.name && !v.logoCheckedAt && !supplierHasLogo(v); })) return;
+  _supplierLogoTimer = setTimeout(function(){
+    _supplierLogoTimer = null;
+    fetchMissingSupplierLogos(false, true).catch(function(e){ debugLog('Supplier logo lookup error: '+e.message); });
+  }, 4000);
+}
+function supplierLogoFieldHtml(d, id){
+  var preview = d.logoDataUri
+    ? '<img src="'+d.logoDataUri+'" alt="Logo" style="max-height:48px;max-width:200px;background:#fff;border:1px solid #e5e7eb;border-radius:6px;padding:4px">'
+    : (supplierHasLogo(d) ? '<span style="color:#888;font-size:12px">Using the built-in logo for this brand</span>'
+        : '<span style="color:#aaa;font-size:12px">'+(id?'No logo yet':'A logo is looked up automatically after you save')+'</span>');
+  var btn = 'style="padding:4px 10px;border-radius:6px;border:1px solid #d1d5db;background:#fff;color:#2563eb;cursor:pointer;font-size:11px;font-family:inherit"';
+  return '<div class="field full"><label>Logo <span class="hint" style="text-transform:none;font-weight:400">(used on confirmation and quote emails)</span></label>'+
+    '<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><span id="vlogo-preview">'+preview+'</span>'+
+    (id ? '<button type="button" id="vlogo-find" '+btn+'>Find Logo</button>'+
+          '<button type="button" id="vlogo-upload" '+btn+'>Upload…</button>'+
+          (d.logoDataUri?'<button type="button" id="vlogo-remove" '+btn+'>Remove</button>':'')+
+          '<input type="file" id="vlogo-file" accept="image/*" style="display:none">' : '')+
+    '</div></div>';
+}
+function bindSupplierLogoField(vendorId){
+  function refresh(){ var v = db.vendors.find(function(x){return x.id===vendorId;})||{}; var f = document.getElementById('vlogo-preview'); if(!f) return;
+    var holder = document.createElement('div'); holder.innerHTML = supplierLogoFieldHtml(v, vendorId);
+    var fieldEl = f.closest('.field'); if(fieldEl){ fieldEl.replaceWith(holder.firstChild); bindSupplierLogoField(vendorId); } }
+  var find = document.getElementById('vlogo-find');
+  if(find) find.addEventListener('click', async function(){
+    var v = db.vendors.find(function(x){return x.id===vendorId;}); if(!v) return;
+    find.disabled = true; find.textContent = 'Searching…';
+    try{
+      var r = await findSupplierLogo(v);
+      v.logoCheckedAt = new Date().toISOString();
+      if(r){ snapshot('Supplier logo'); v.logoDataUri = r.dataUri; v.logoSource = r.source; applySupplierLogosToTables(); toast('Logo found','ok'); }
+      else toast('No logo found on Wikipedia — use Upload instead','err');
+      saveDB();
+    }catch(e){ toast('Logo lookup failed: '+e.message,'err'); }
+    refresh();
+  });
+  var up = document.getElementById('vlogo-upload'), file = document.getElementById('vlogo-file');
+  if(up && file){
+    up.addEventListener('click', function(){ file.click(); });
+    file.addEventListener('change', async function(){
+      var f = file.files && file.files[0]; if(!f) return;
+      var v = db.vendors.find(function(x){return x.id===vendorId;}); if(!v) return;
+      try{
+        snapshot('Supplier logo');
+        v.logoDataUri = await logoBlobToPngDataUri(f); v.logoSource = 'Uploaded'; v.logoCheckedAt = new Date().toISOString();
+        // an uploaded logo replaces one added earlier under this name
+        var t = SUPPLIER_LOGO_TABLES[v.category]; if(t && v.name) t[v.name] = v.logoDataUri;
+        applySupplierLogosToTables(); saveDB(); toast('Logo saved','ok');
+      }catch(e){ toast('Could not read that image: '+e.message,'err'); }
+      refresh();
+    });
+  }
+  var rm = document.getElementById('vlogo-remove');
+  if(rm) rm.addEventListener('click', function(){
+    var v = db.vendors.find(function(x){return x.id===vendorId;}); if(!v) return;
+    snapshot('Remove supplier logo');
+    var t = SUPPLIER_LOGO_TABLES[v.category]; if(t && v.name && t[v.name]===v.logoDataUri) delete t[v.name];
+    delete v.logoDataUri; delete v.logoSource; v.logoCheckedAt = new Date().toISOString();
+    applySupplierLogosToTables(); saveDB(); refresh();
+  });
+}
 // fStatus: array of selected trip statuses for the Trips page filter — default
 // is everything except Cancelled, since a cancelled trip is rarely what
 // you're looking for when just browsing the list.
@@ -2475,6 +2684,7 @@ function saveDB(){
   }
   // Mirror any brand-new client into Outlook contacts (debounced, async).
   try{ scheduleOutlookContactSync(); }catch(e){}
+  try{ scheduleSupplierLogoLookup(); }catch(e){}
   try{ scheduleMarketingCalendarPublish(); }catch(e){}
   try{
     var json = JSON.stringify(db);
@@ -2996,6 +3206,8 @@ async function loadDB(){
       saveDB();
       console.log('[CRM] Migrated '+bookmarkCatMigrated+' bookmark(s) from "Tool" to "Award Tools" category');
     }
+    // Adds each supplier's own logo (if it has one) to the email logo tables.
+    applySupplierLogosToTables();
     // Copies every Travel Agent bookmark onto its matching Supplier record
     // (and picks up suppliers/bookmarks added by imports or restores).
     if(syncAgentPortalsToSuppliers().changed){
@@ -16695,7 +16907,7 @@ function renderVendors(){
   });
 
   $('main').innerHTML =
-    '<div class="page-hdr"><div class="page-title">Suppliers</div><button class="add-btn" id="btn-add-supplier">+ Add Supplier</button></div>'+
+    '<div class="page-hdr"><div class="page-title">Suppliers</div><div style="display:flex;gap:8px"><button id="btn-fetch-supplier-logos" title="Look up logos for every supplier that doesn\'t have one, for use on confirmation and quote emails" style="padding:7px 14px;border-radius:7px;border:1px solid #d1d5db;background:#fff;color:#2563eb;cursor:pointer;font-size:12px;font-family:inherit">Fetch Missing Logos</button><button class="add-btn" id="btn-add-supplier">+ Add Supplier</button></div></div>'+
     '<div style="display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:16px">'+
       '<div class="stat" id="stat-vendors-count"><div class="stat-lbl">Total Suppliers</div><div class="stat-val">'+db.vendors.length+'</div></div>'+
       '<div class="stat" id="stat-vendors-trips"><div class="stat-lbl">Total Trips</div><div class="stat-val">'+totalTrips+'</div></div>'+
@@ -16814,6 +17026,7 @@ function renderVendors(){
     }).join('') : '<div class="empty">No suppliers yet — add airlines, hotels, or referral partners</div>');
 
   $('btn-add-supplier').addEventListener('click', function(){openVendorForm();});
+  $('btn-fetch-supplier-logos').addEventListener('click', function(){ fetchMissingSupplierLogos(true, false).catch(function(e){ toast('Logo lookup failed: '+e.message,'err'); }); });
   var btnImportVendors = $('btn-import-suppliers'); if(btnImportVendors) btnImportVendors.addEventListener('click', importVendorsCSV);
   var statVendorsCount = $('stat-vendors-count');
   if(statVendorsCount) statVendorsCount.addEventListener('click', function(){
@@ -17351,6 +17564,7 @@ function openVendorForm(id){
       fld('Email', inp('vem','email',d.email,''))+
       fld('Phone', inp('vph','text',d.phone,''))+
       fld('Website', inp('vwb','text',d.website,'https://'))+
+      supplierLogoFieldHtml(d, id)+
       agentPortalsFieldHtml(d)+
       fld('City', inp('vcity','text',d.city,''))+
       fld('Country', inp('vcountry','text',d.country,''))+
@@ -17602,6 +17816,7 @@ function openVendorForm(id){
       if(el) el.remove();
     });
   });
+  if(id) bindSupplierLogoField(id);
   $('btn-add-vendor-contact').addEventListener('click', function(){
     var vid = id;
     if(!vid){
