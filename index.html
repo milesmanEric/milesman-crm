@@ -2996,6 +2996,12 @@ async function loadDB(){
       saveDB();
       console.log('[CRM] Migrated '+bookmarkCatMigrated+' bookmark(s) from "Tool" to "Award Tools" category');
     }
+    // Copies every Travel Agent bookmark onto its matching Supplier record
+    // (and picks up suppliers/bookmarks added by imports or restores).
+    if(syncAgentPortalsToSuppliers().changed){
+      saveDB();
+      console.log('[CRM] Linked Travel Agent bookmarks to supplier records');
+    }
     // Backfills a Planner task for any Marketing Plan item that predates
     // syncMarketingPlanTask() (added after items could already exist) —
     // safe to run repeatedly since it only creates one for an item with
@@ -17269,6 +17275,18 @@ function readVendorProperties(){
     return {id:'HP'+(i+1), name:o.dataset.name||o.textContent, email:o.dataset.email||'', city:o.dataset.city||'', country:o.dataset.country||''};
   });
 }
+// Read-only list on the supplier form of the Travel Agent bookmarks linked to
+// this supplier (see syncAgentPortalsToSuppliers) — edit them on the
+// Bookmarks page and the supplier updates automatically.
+function agentPortalsFieldHtml(d){
+  var list = Array.isArray(d.agentPortals) ? d.agentPortals : [];
+  var body = list.length
+    ? list.map(function(p){
+        return '<div style="margin-bottom:4px"><a href="'+escHtml(p.url)+'" target="_blank" rel="noopener noreferrer">'+escHtml(p.name||p.url)+'</a></div>';
+      }).join('')
+    : '<span style="color:#aaa;font-size:12px">None yet — a Travel Agent bookmark with this supplier\'s name is linked here automatically</span>';
+  return '<div class="field full"><label>Travel Agent Portals</label><div style="font-size:13px">'+body+'</div></div>';
+}
 function openVendorForm(id){
   var d = id ? (db.vendors.find(function(v){return v.id===id;}) || {}) : {};
 
@@ -17333,6 +17351,7 @@ function openVendorForm(id){
       fld('Email', inp('vem','email',d.email,''))+
       fld('Phone', inp('vph','text',d.phone,''))+
       fld('Website', inp('vwb','text',d.website,'https://'))+
+      agentPortalsFieldHtml(d)+
       fld('City', inp('vcity','text',d.city,''))+
       fld('Country', inp('vcountry','text',d.country,''))+
       '<div class="field full"><label>Notes</label><textarea id="vno" rows="2">'+(d.notes||'')+'</textarea></div>'+
@@ -17842,6 +17861,7 @@ function saveVendor(id){
     db.vendors.push(data);
     toast('Vendor added');
   }
+  syncAgentPortalsToSuppliers();
   saveDB(); closeModal(); render();
   return id||data.id;
 }
@@ -18348,6 +18368,69 @@ function saveBizVendor(id){
   syncVendorWebsiteBookmark(resultId);
   saveDB(); closeModal(); render();
   return resultId;
+}
+// ── Travel Agent bookmarks → Supplier records ─────────────────────────────
+// Every bookmark with audience "Travel Agent" (airline/hotel/cruise/etc.
+// agent login pages) is copied onto its matching Supplier record as
+// supplier.agentPortals[] = [{bookmarkId, name, url}] and shown on the
+// supplier form. Fully reconciled each time (see the call sites: saving or
+// deleting a bookmark, saving a supplier, starter-bookmark loads, the
+// assistant's bookmark tools, and start-up), so new bookmarks, edited URLs,
+// deleted bookmarks and newly-created suppliers are all picked up. Only
+// entries carrying a bookmarkId are managed here — anything else on a
+// supplier is left alone.
+// Matching is by name: the bookmark's name before " — " ("Marriott — Agent
+// Login" → "Marriott"), compared with each supplier's name ignoring case and
+// punctuation. Exact match wins; otherwise a single supplier whose name
+// starts with it as whole words ("Delta" → "Delta Air Lines") is used.
+// Ambiguous or unmatched bookmarks are skipped and listed in the debug log.
+function agentPortalKey(s){
+  return String(s||'').toLowerCase().replace(/&/g,' and ').replace(/[^a-z0-9]+/g,' ').trim();
+}
+function agentBookmarkBaseName(name){
+  return String(name||'').split(/\s+[—–-]\s+/)[0].replace(/\s*\([^)]*\)\s*$/,'').trim();
+}
+function syncAgentPortalsToSuppliers(){
+  var bms = (db.bookmarks||[]).filter(function(b){ return b.audience==='Travel Agent' && b.url; });
+  var vendors = db.vendors || [];
+  var vKeys = vendors.map(function(v){ return agentPortalKey(v.name); });
+  var desired = {};   // vendor index → [{bookmarkId,name,url}]
+  var unmatched = [];
+  bms.forEach(function(b){
+    var key = agentPortalKey(agentBookmarkBaseName(b.name));
+    if(!key){ unmatched.push(b.name); return; }
+    var idx = -1;
+    var exact = [];
+    vKeys.forEach(function(k,i){ if(k===key) exact.push(i); });
+    if(exact.length===1) idx = exact[0];
+    else if(!exact.length){
+      var pre = [];
+      vKeys.forEach(function(k,i){ if(k && (k.indexOf(key+' ')===0 || key.indexOf(k+' ')===0)) pre.push(i); });
+      if(pre.length===1) idx = pre[0];
+    }
+    if(idx<0){ unmatched.push(b.name); return; }
+    (desired[idx] = desired[idx] || []).push({bookmarkId:b.id, name:b.name, url:b.url});
+  });
+  var changed = false, linked = 0;
+  vendors.forEach(function(v,i){
+    var existing = Array.isArray(v.agentPortals) ? v.agentPortals : [];
+    var manual = existing.filter(function(e){ return !e.bookmarkId; });
+    var next = manual.concat(desired[i]||[]);
+    linked += (desired[i]||[]).length;
+    if(JSON.stringify(existing)!==JSON.stringify(next)){
+      if(next.length) v.agentPortals = next; else delete v.agentPortals;
+      changed = true;
+    }
+  });
+  if(unmatched.length) debugLog('Agent portals: no single matching supplier for '+unmatched.length+' Travel Agent bookmark(s): '+unmatched.join('; '));
+  return {changed:changed, linked:linked, unmatched:unmatched};
+}
+// Runs the sync and saves if anything moved (callers that are about to
+// saveDB() themselves can call syncAgentPortalsToSuppliers() directly).
+function syncAgentPortalsAndSave(){
+  var r = syncAgentPortalsToSuppliers();
+  if(r.changed) saveDB();
+  return r;
 }
 // Keeps one Bookmarks entry (audience 'Vendors', tagged sourceVendorId so
 // re-saving updates it instead of piling up duplicates) in sync with a
@@ -29351,12 +29434,14 @@ function saveBookmark(id){
     db.bookmarks.push(data);
     toast('Bookmark added');
   }
+  syncAgentPortalsToSuppliers();
   saveDB();closeModal();render();
 }
 function deleteBookmark(id){
   if(!confirm('Delete this bookmark?')) return;
   snapshot('Delete bookmark');
   db.bookmarks = db.bookmarks.filter(function(b){return b.id!==id;});
+  syncAgentPortalsToSuppliers();
   saveDB();render();
   toast('Bookmark deleted');
 }
@@ -29392,6 +29477,7 @@ function seedDefaultBookmarks(){
   toAdd.forEach(function(b){
     db.bookmarks.push(Object.assign({id:newId('BM', db.bookmarks), notes:''}, b));
   });
+  syncAgentPortalsToSuppliers();
   saveDB();render();
   toast(toAdd.length+' starter bookmarks added');
 }
@@ -31417,6 +31503,7 @@ async function runAssistantTool(name, input){
     snapshot('Assistant: create bookmark');
     var newBookmark = {id:newId('BM', db.bookmarks), name:input.name, url:newUrl, category:input.category||'', audience:input.audience||'Consumer', notes:input.notes||''};
     db.bookmarks.push(newBookmark);
+    syncAgentPortalsToSuppliers();
     saveDB();
     return {ok:true, message:'Bookmark saved: '+newBookmark.name, bookmarkId:newBookmark.id};
   }
@@ -31428,6 +31515,7 @@ async function runAssistantTool(name, input){
     ['name','category','audience','notes'].forEach(function(f){ if(input[f]!==undefined) bmUpdated[f] = input[f]; });
     if(input.url!==undefined) bmUpdated.url = /^https?:\/\//i.test(input.url) ? input.url : 'https://'+input.url;
     db.bookmarks = db.bookmarks.map(function(b){ return b.id===input.id ? bmUpdated : b; });
+    syncAgentPortalsToSuppliers();
     saveDB();
     return {ok:true, message:'Bookmark updated: '+bmUpdated.name};
   }
