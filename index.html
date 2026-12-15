@@ -2105,10 +2105,11 @@ function scheduleSupplierLogoLookup(){
   }, 4000);
 }
 function supplierLogoFieldHtml(d, id){
-  var preview = d.logoDataUri
-    ? '<img src="'+d.logoDataUri+'" alt="Logo" style="max-height:48px;max-width:200px;background:#fff;border:1px solid #e5e7eb;border-radius:6px;padding:4px">'
-    : (supplierHasLogo(d) ? '<span style="color:#888;font-size:12px">Using the built-in logo for this brand</span>'
-        : '<span style="color:#aaa;font-size:12px">'+(id?'No logo yet':'A logo is looked up automatically after you save')+'</span>');
+  var tbl = SUPPLIER_LOGO_TABLES[d.category];
+  var shown = d.logoDataUri || (tbl && d.name && tbl[d.name]) || '';
+  var preview = shown
+    ? '<img src="'+shown+'" alt="Logo" style="max-height:48px;max-width:200px;background:#fff;border:1px solid #e5e7eb;border-radius:6px;padding:4px">'+(d.logoDataUri?'':'<span style="color:#888;font-size:11px">built-in logo</span>')
+    : '<span style="color:#aaa;font-size:12px">'+(id?'No logo yet':'A logo is looked up automatically after you save')+'</span>';
   var btn = 'style="padding:4px 10px;border-radius:6px;border:1px solid #d1d5db;background:#fff;color:#2563eb;cursor:pointer;font-size:11px;font-family:inherit"';
   return '<div class="field full"><label>Logo <span class="hint" style="text-transform:none;font-weight:400">(used on confirmation and quote emails)</span></label>'+
     '<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><span id="vlogo-preview">'+preview+'</span>'+
@@ -2129,7 +2130,12 @@ function bindSupplierLogoField(vendorId){
     try{
       var r = await findSupplierLogo(v);
       v.logoCheckedAt = new Date().toISOString();
-      if(r){ snapshot('Supplier logo'); v.logoDataUri = r.dataUri; v.logoSource = r.source; applySupplierLogosToTables(); toast('Logo found','ok'); }
+      if(r){
+        snapshot('Supplier logo'); v.logoDataUri = r.dataUri; v.logoSource = r.source;
+        // Clicking Find Logo is an explicit choice, so it replaces any built-in logo for this name too.
+        var tb = SUPPLIER_LOGO_TABLES[v.category]; if(tb && v.name) tb[v.name] = v.logoDataUri;
+        applySupplierLogosToTables(); toast('Logo found','ok');
+      }
       else toast('No logo found on Wikipedia — use Upload instead','err');
       saveDB();
     }catch(e){ toast('Logo lookup failed: '+e.message,'err'); }
