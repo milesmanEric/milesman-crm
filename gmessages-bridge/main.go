@@ -5,6 +5,7 @@
 // next to this program; the CRM in this PC's browser reads client texts from a loopback-only endpoint (serve.go).
 //
 //	gmessages-bridge pair   - show a QR code; scan it in Google Messages > Device pairing
+//	gmessages-bridge relink - pair again with the Google login already saved in session.json (emoji tap only)
 //	gmessages-bridge run    - stay connected and append every sent/received text to messages.jsonl
 //	gmessages-bridge backfill [N] - append the last N messages (default 50) of every recent chat
 package main
@@ -82,6 +83,8 @@ func main() {
 		pair(ctx, logger)
 	case "pair-google":
 		pairGoogle(ctx, logger)
+	case "relink":
+		relink(ctx, logger)
 	case "run":
 		run(ctx, logger, 0)
 	case "backfill":
@@ -96,7 +99,7 @@ func main() {
 }
 
 func usage() {
-	fmt.Fprintln(os.Stderr, "usage: gmessages-bridge pair | pair-google | run | backfill [N]")
+	fmt.Fprintln(os.Stderr, "usage: gmessages-bridge pair | pair-google | relink | run | backfill [N]")
 	os.Exit(2)
 }
 
@@ -182,6 +185,27 @@ func pairGoogle(ctx context.Context, logger zerolog.Logger) {
 	}
 	ad := libgm.NewAuthData()
 	ad.Cookies = cookies
+	gaiaPair(ctx, logger, ad)
+}
+
+// relink replaces a pairing the phone dropped, reusing the saved Google cookies so nothing has to be copied
+// from a browser. If Google no longer accepts them, `pair-google` is the way back.
+func relink(ctx context.Context, logger zerolog.Logger) {
+	raw, err := os.ReadFile(path(sessionFile))
+	if err != nil {
+		fatal("no saved session - use `pair-google`", err)
+	}
+	old := libgm.NewAuthData()
+	if err := json.Unmarshal(raw, old); err != nil {
+		fatal("parse session", err)
+	}
+	if len(old.Cookies) == 0 {
+		fatal("relink", fmt.Errorf("no saved Google login - use `pair-google`"))
+	}
+	gaiaPair(ctx, logger, old.CopyForRepair())
+}
+
+func gaiaPair(ctx context.Context, logger zerolog.Logger, ad *libgm.AuthData) {
 	cli := libgm.NewClient(ad, nil, logger, exhttp.ClientSettings{})
 	cli.SetEventHandler(func(evt any) {})
 	if err := cli.FetchConfig(ctx); err != nil {
@@ -227,16 +251,20 @@ type logEntry struct {
 }
 
 type bridge struct {
-	cli       *libgm.Client
-	log       zerolog.Logger
-	mu        sync.Mutex
-	seen      map[string]bool
-	convs     map[string]*gmproto.Conversation
-	queue     chan *libgm.WrappedMessage
-	handleMu  sync.Mutex      // one message at a time: live events and catch-up both log
-	dead      atomic.Bool     // signed out: keep serving what was logged, and say so
-	catch     chan struct{}   // asks for a catch-up pass
-	signedOut func(err error) // the session is gone
+	cli        *libgm.Client
+	log        zerolog.Logger
+	mu         sync.Mutex
+	seen       map[string]bool
+	content    map[string]int      // libgm-logged messages by content, to spot the same text read from the web page
+	webContent map[string]int      // and the other way round
+	byName     map[string]convInfo // chat name -> phone numbers, learned from what libgm logged
+	lastWeb    atomic.Int64        // unix time the Chrome extension last checked in
+	convs      map[string]*gmproto.Conversation
+	queue      chan *libgm.WrappedMessage
+	handleMu   sync.Mutex      // one message at a time: live events and catch-up both log
+	dead       atomic.Bool     // signed out: keep serving what was logged, and say so
+	catch      chan struct{}   // asks for a catch-up pass
+	signedOut  func(err error) // the session is gone
 }
 
 func run(ctx context.Context, logger zerolog.Logger, backfill int) {
@@ -253,7 +281,8 @@ func run(ctx context.Context, logger zerolog.Logger, backfill int) {
 	if err != nil {
 		fatal("is the bridge already running?", err)
 	}
-	b := &bridge{log: logger, seen: map[string]bool{}, convs: map[string]*gmproto.Conversation{},
+	b := &bridge{log: logger, seen: map[string]bool{}, content: map[string]int{}, webContent: map[string]int{},
+		byName: map[string]convInfo{}, convs: map[string]*gmproto.Conversation{},
 		queue: make(chan *libgm.WrappedMessage, 1024), catch: make(chan struct{}, 1)}
 	b.signedOut = func(cause error) {
 		if b.dead.CompareAndSwap(false, true) {
@@ -262,6 +291,7 @@ func run(ctx context.Context, logger zerolog.Logger, backfill int) {
 		}
 	}
 	b.loadSeen()
+	b.loadIndex()
 	b.cli = libgm.NewClient(auth, nil, logger.With().Str("component", "libgm").Logger(), exhttp.ClientSettings{})
 	b.cli.SetEventHandler(b.onEvent)
 	srv := &http.Server{Handler: b.handler(), ReadHeaderTimeout: 10 * time.Second}
@@ -516,6 +546,13 @@ func (b *bridge) handle(ctx context.Context, m *gmproto.Message, isOld, backfill
 			}
 		}
 	}
+	if ts, err := time.Parse(time.RFC3339, e.TS); err == nil {
+		if k := contentKey(strings.Join(e.Names, ", "), direction, ts, e.Text); b.webContent[k] > 0 {
+			b.webContent[k]-- // the Chrome extension already logged this one
+			b.markSeen(m.MessageID)
+			return false
+		}
+	}
 	line, _ := json.Marshal(e)
 	f, err := os.OpenFile(path(logFile), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
 	if err != nil {
@@ -524,6 +561,7 @@ func (b *bridge) handle(ctx context.Context, m *gmproto.Message, isOld, backfill
 	}
 	f.Write(append(line, '\n'))
 	f.Close()
+	b.index(e)
 	b.markSeen(m.MessageID)
 	if !backfill {
 		b.log.Info().Str("dir", direction).Bool("old", isOld).Msg("logged")

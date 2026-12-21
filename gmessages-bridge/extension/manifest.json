@@ -1,0 +1,17 @@
+{
+  "manifest_version": 3,
+  "name": "Miles Man text logger",
+  "version": "1.0.0",
+  "description": "Passes the texts shown in Google Messages for web to the Miles Man CRM logger running on this PC. Nothing leaves this computer.",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAvMIc9xvr+alVNJQYiiVnNeX6qn417sbqQ095rG6zvSpGl4+khhcwo7NHnhwVo5/Mntu4OT9D3xEF//bHDNrbms0rSjXGE1FNc+M6z5BHN3OQQ8s9Szl6C8MeL0d2YoLgrGeTzkQrwjt0Jhf8TnYdrJqxJls3tvezVTY4tAVg6MNZSLAROHqwk+whqB7llyeKry5FFZ00D1Ce2CuLaXpHtZe3oQ7N8LOO7RaK3gT8jm0+e/ebbruz/KLoslttwqaruEjSDtBIuMtMAVgP1ceLIux8+hAGA7nKdF7ip2wD+g4fCBAm5EzZozxNyYm5zLuE3RnzvcQnMzVrflP8iffRjQIDAQAB",
+  "permissions": ["storage"],
+  "host_permissions": ["https://messages.google.com/*", "http://127.0.0.1:47615/*"],
+  "background": { "service_worker": "background.js" },
+  "content_scripts": [
+    {
+      "matches": ["https://messages.google.com/web/*"],
+      "js": ["content.js"],
+      "run_at": "document_idle"
+    }
+  ]
+}

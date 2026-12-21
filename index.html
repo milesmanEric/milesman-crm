@@ -3893,13 +3893,22 @@ let _textSignedOutWarned = false;
 function last10Digits(phone){
   return (phone||'').replace(/\D/g,'').slice(-10);
 }
+// "Last, First" or "First Last" -> "first last", for matching a chat's contact name to a client.
+function textNameKey(name){
+  let n = (name||'').trim();
+  if(n.indexOf(',')>-1){ const p = n.split(','); n = p.slice(1).join(' ')+' '+p[0]; }
+  return n.toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim();
+}
 function applyTextMessages(messages){
   if(!db.autoTaskMarkers) db.autoTaskMarkers = {};
   const marks = new Set(db.autoTaskMarkers.gmsg||[]);
   const clientsByPhone = {};
+  const clientsByName = {};
   db.clients.forEach(function(c){
     const key = last10Digits(c.phone);
     if(key.length===10) (clientsByPhone[key]=clientsByPhone[key]||[]).push(c);
+    const nk = textNameKey(c.name);
+    if(nk.indexOf(' ')>-1) (clientsByName[nk]=clientsByName[nk]||[]).push(c);
   });
   let added = 0;
   const touched = new Set();
@@ -3907,6 +3916,11 @@ function applyTextMessages(messages){
     if(marks.has(m.id)) return;
     const matched = new Set();
     (m.phones||[]).forEach(function(p){ (clientsByPhone[last10Digits(p)]||[]).forEach(function(c){ matched.add(c); }); });
+    // A one-to-one chat read from Messages for web may have a name but no number: match only an unambiguous full name.
+    if(!matched.size && !(m.phones||[]).length && !m.isGroup && (m.names||[]).length===1){
+      const byName = clientsByName[textNameKey(m.names[0])];
+      if(byName && byName.length===1) matched.add(byName[0]);
+    }
     if(!matched.size) return;
     const d = new Date(m.ts);
     const time = d.toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'});
@@ -3944,6 +3958,7 @@ async function runTextSync(manual){
   if(_textSyncRunning || _dbDecryptFailed || !db || !db.clients) return;
   const phones = db.clients.map(function(c){return last10Digits(c.phone);}).filter(function(p){return p.length===10;});
   if(!phones.length){ if(manual) toast('Add clients with phone numbers first','err'); return; }
+  const names = db.clients.map(function(c){return textNameKey(c.name);}).filter(function(n){return n.indexOf(' ')>-1;});
   _textSyncRunning = true;
   try{
     const since = new Date(Math.max(TEXT_SYNC_START.getTime(), Date.now()-TEXT_SYNC_WINDOW_DAYS*86400000));
@@ -3953,7 +3968,7 @@ async function runTextSync(manual){
     try{
       const r = await fetch(TEXT_BRIDGE_URL+'/v1/texts',{
         method:'POST', headers:{'Content-Type':'application/json'}, signal:ctl.signal,
-        body:JSON.stringify({phones:phones, since:since.toISOString().replace(/\.\d+Z$/,'Z')})
+        body:JSON.stringify({phones:phones, names:names, since:since.toISOString().replace(/\.\d+Z$/,'Z')})
       });
       if(!r.ok) throw new Error('logger returned '+r.status);
       data = await r.json();
@@ -3964,7 +3979,7 @@ async function runTextSync(manual){
     debugLog('Text sync: '+res.added+' new message(s) on '+res.clients+' client record(s)'+(data.signedOut?' — LOGGER SIGNED OUT':''));
     if(data.signedOut && (manual || !_textSignedOutWarned)){
       _textSignedOutWarned = true;
-      toast('Text logger is signed out — new texts are not being logged until it is paired again','err');
+      toast('Text logger is not capturing texts — open Messages for web in Chrome with the Miles Man text logger extension, or pair the logger again','err');
     }else{
       if(!data.signedOut) _textSignedOutWarned = false;
       if(res.added) toast('Texts: logged '+res.added+' message'+(res.added!==1?'s':'')+' on '+res.clients+' client record'+(res.clients!==1?'s':''),'ok');

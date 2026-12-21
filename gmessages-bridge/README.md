@@ -1,5 +1,9 @@
 # Google Messages bridge
 
+**Current setup: the Chrome extension** (below). Google now requires a browser security token (BotGuard) for the
+Google-account pairing used by the Go `libgm` side, so a new pairing is no longer possible; the extension reads
+Google's own Messages for web page instead and needs no pairing.
+
 Logs every text you send **and** receive in Google Messages, including RCS chats, to a local file.
 It pairs like "Messages for web" (messages.google.com) using the open-source `libgm` library from
 [mautrix-gmessages](https://github.com/mautrix/gmessages) (AGPL). Nothing goes to the cloud: output goes to
@@ -27,7 +31,29 @@ Each line of `messages.jsonl`:
  "isGroup":false,"text":"...","hasMedia":false,"transport":"sms|mms|rcs|unknown","ts":"2026-12-12T17:00:00Z"}
 ```
 
-## Google-account pairing (phones with no QR scanner)
+## Chrome extension (Messages for web)
+
+`extension/` is a small Chrome extension that reads the texts shown on `messages.google.com/web` and hands them to the
+logger (`run`) over `127.0.0.1`. Nothing leaves this PC.
+
+Install once, in the Chrome you use on the office PC:
+
+1. Open `chrome://extensions`, turn on **Developer mode** (top right), click **Load unpacked**, and choose the
+   `gmessages-bridge\extension` folder.
+2. Open `https://messages.google.com/web` in Chrome and sign in / pair it with your phone the usual way (profile picture >
+   *Device pairing*). Leave that tab open. The extension opens it in a pinned tab each time Chrome starts.
+3. In Chrome's settings > Performance, add `messages.google.com` to the sites that stay active, so the tab is not put to sleep.
+
+How it works: new messages in the open chat are logged as they appear. For chats that are not open, it watches the chat
+list; when one shows new activity and the tab is not being used (45 s without input, or the tab is in the background),
+it opens that chat, reads it, and returns to the previous chat. **Opening a chat marks it read on the phone.**
+Messages older than Dec 13 are ignored, and only what the page has loaded (about the last 30 per chat) is read.
+The first run reads every chat in the list once. Chrome may remind you at startup that a developer-mode extension is
+on; keep it. `GET /v1/status` shows `"browserLogger": true` while the extension is checking in.
+
+If Google changes Messages for web, the selectors in `extension/content.js` may need updating.
+
+## Google-account pairing (phones with no QR scanner) — no longer possible
 
 1. Open a **private window** in Firefox. This matters: cookies copied from a normal window get replaced by the
    browser and the bridge is signed out. Chrome can bind cookies to the device, which also breaks this.
@@ -36,6 +62,16 @@ Each line of `messages.jsonl`:
 4. Close the private window **without signing out**, then run `.\gmessages-bridge.exe pair-google` and tap
    the emoji it prints on your phone. `cookies.txt` is deleted as soon as it is read.
 5. Run `.\gmessages-bridge.exe backfill 50` to catch up on anything missed, and leave it running.
+
+## If it gets unlinked
+
+`bridge.log` says `SIGNED OUT`, or the phone no longer lists it under paired devices:
+
+1. `Stop-Process -Name gmessages-bridgew`
+2. `.\gmessages-bridge.exe relink` and tap the emoji on the phone. This reuses the saved Google login; only if it
+   says the login is no longer valid, do the full Google-account pairing above.
+3. Start `gmessages-bridgew.exe run` again (or sign out of Windows and back in). Don't start it from an app's
+   terminal: it is killed when that app closes or updates.
 
 ## In the CRM
 
