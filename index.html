@@ -15887,6 +15887,21 @@ function fillTemplate(body, clients, referredClients){
 function surveyUrlPattern(){
   return new RegExp(POST_TRIP_SURVEY_URL.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')+'[^\\s<>"]*', 'g');
 }
+// A Google Meet task keeps its link in t.meetLink and as plain text in the
+// description; these make it a real link wherever the task shows.
+function meetSafeUrl(t){
+  return (t && /^https:\/\//.test(t.meetLink||'')) ? t.meetLink : '';
+}
+function meetJoinLinkHtml(t, label){
+  var u = meetSafeUrl(t);
+  return u ? '<a href="'+escHtml(u)+'" target="_blank" rel="noopener" class="meet-join-link" style="color:#059669;font-weight:600;text-decoration:underline">'+(label||'&#128249; Join Meet')+'</a>' : '';
+}
+function taskDescHtml(t){
+  var h = (t.desc||'').replace(surveyUrlPattern(), surveyLinkHtml);
+  var u = meetSafeUrl(t);
+  if(u) h = h.split(u).join('<a href="'+escHtml(u)+'" target="_blank" rel="noopener" style="color:#059669;text-decoration:underline">'+escHtml(u)+'</a>');
+  return h;
+}
 function surveyLinkHtml(url){
   return '<a href="'+url+'" target="_blank" rel="noopener">Survey Link</a>';
 }
@@ -22343,7 +22358,7 @@ function openClientForm(id){
         var rows = clientTasks.map(function(t){
           var overdue = t.dueDate && !t.done && t.dueDate<today();
           return '<tr class="client-task-row" data-task-id="'+t.id+'" style="cursor:pointer">'+
-            '<td style="font-size:12px;padding:8px 10px;color:'+(t.done?'#aaa':'#111')+';text-decoration:'+(t.done?'line-through':'none')+'">'+t.title+'</td>'+
+            '<td style="font-size:12px;padding:8px 10px;color:'+(t.done?'#aaa':'#111')+';text-decoration:'+(t.done?'line-through':'none')+'">'+t.title+(meetSafeUrl(t)&&!t.done?'<div style="margin-top:2px;font-size:11px">'+meetJoinLinkHtml(t)+'</div>':'')+'</td>'+
             '<td style="font-size:11px;padding:8px 10px;white-space:nowrap;color:'+(overdue?'#dc2626':'#555')+'">'+(t.dueDate||'—')+(overdue?' (overdue)':'')+'</td>'+
             '<td style="padding:8px 10px">'+(t.done?'<span class="badge b-blue">Done</span>':'<span class="badge b-amber">Open</span>')+'</td>'+
           '</tr>';
@@ -22389,7 +22404,8 @@ function openClientForm(id){
   $('btn-add-note').addEventListener('click',addNoteEntry);
 
   document.querySelectorAll('.client-task-row').forEach(function(row){
-    row.addEventListener('click', function(){
+    row.addEventListener('click', function(e){
+      if(e.target.closest && e.target.closest('a')) return;
       closeModal();
       openTaskForm(row.dataset.taskId);
     });
@@ -26374,7 +26390,7 @@ function renderPlanner(){
         '<td style="white-space:nowrap">'+(displayEmail?('<a href="mailto:'+mailtoAddr(displayEmail)+'" style="font-size:12px;color:#2563eb;text-decoration:none" title="Email in Outlook">&#9993;&#65039; '+displayEmail+'</a>'):'<span style="color:#aaa">—</span>')+'</td>'+
         '<td>'+
           '<div class="task-title-link" data-id="'+t.id+'" style="font-size:14px;font-weight:600;color:'+(t.done?'#aaa':'#2563eb')+';cursor:pointer;text-decoration:'+(t.done?'line-through':'underline')+'">'+t.title+'</div>'+
-          (t.desc ? '<div style="margin-top:4px;font-size:12px;color:#666">'+t.desc.replace(surveyUrlPattern(), surveyLinkHtml)+'</div>' : '')+
+          (t.desc ? '<div style="margin-top:4px;font-size:12px;color:#666">'+taskDescHtml(t)+'</div>' : '')+
         '</td>'+
         '<td style="white-space:nowrap;color:'+(overdue?'#dc2626':'#555')+'">'+(t.dueDate?t.dueDate+(t.dueTime?' '+t.dueTime:'')+(overdue?' (overdue)':''):'<span style="color:#aaa">No due date</span>')+'</td>'+
         '<td>'+(badgesHtml||'')+'</td>'+
@@ -30380,7 +30396,7 @@ function openTaskForm(id, prefillClientId){
         searchableSelectWrap('<select id="tk-trip"><option value="">None</option>'+tripOpts+'</select>','Search trips...')+
         '<span id="tk-trip-link"></span>'+
       '</div>')+
-      fld('Description', '<textarea id="tk-desc" rows="3"></textarea>', true)+
+      fld('Description', '<textarea id="tk-desc" rows="3"></textarea>'+(meetSafeUrl(d)?'<div style="margin-top:6px;font-size:12px">'+meetJoinLinkHtml(d,'&#128249; Join Google Meet')+' <span style="color:#888">&mdash; '+escHtml(d.meetLink)+'</span></div>':''), true)+
       '<div class="field full" id="tk-survey-email-wrap" style="display:none"><button type="button" class="cancel-btn" id="tk-survey-email" style="color:#2563eb;border-color:#2563eb">&#9993;&#65039; Open Survey Email in Outlook</button></div>'+
     '</div>'+
     '<div class="form-actions form-actions-sticky">'+
