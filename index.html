@@ -30400,6 +30400,7 @@ function openTaskForm(id, prefillClientId){
       '<div class="field full" id="tk-survey-email-wrap" style="display:none"><button type="button" class="cancel-btn" id="tk-survey-email" style="color:#2563eb;border-color:#2563eb">&#9993;&#65039; Open Survey Email in Outlook</button></div>'+
     '</div>'+
     '<div class="form-actions form-actions-sticky">'+
+      (id ? '<button class="cancel-btn" id="modal-delete-task" data-id="'+id+'" style="color:#dc2626;border-color:#fca5a5;margin-right:auto">Delete</button>' : '')+
       '<button class="cancel-btn" id="modal-cancel">Cancel</button>'+
       '<button class="cancel-btn" id="modal-save-new-task" data-id="'+(id||'')+'" style="color:#2563eb;border-color:#2563eb">Save &amp; New</button>'+
       '<button class="save-btn" id="modal-save-task" data-id="'+(id||'')+'">Save Task</button>'+
@@ -30423,6 +30424,14 @@ function openTaskForm(id, prefillClientId){
   $('modal-cancel').addEventListener('click', closeModal);
   $('modal-save-task').addEventListener('click', function(){ saveTask(this.dataset.id); });
   $('modal-save-new-task').addEventListener('click', function(){ saveTaskAndNew(this.dataset.id); });
+  var delTaskBtn = $('modal-delete-task');
+  if(delTaskBtn) delTaskBtn.addEventListener('click', function(){
+    var tid = this.dataset.id;
+    // deleteTask() asks for confirmation itself and returns without doing
+    // anything if declined — only close the form if the task is really gone.
+    deleteTask(tid);
+    if(!db.planner.some(function(t){return t.id===tid;})) closeModal();
+  });
   setTaskDesc(d.desc||'');
   $('tk-survey-email').addEventListener('click', openTaskSurveyEmail);
   $('tk-email').addEventListener('input', updateTaskEmailLinkDisplay);
