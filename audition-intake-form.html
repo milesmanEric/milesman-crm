@@ -41,6 +41,16 @@
   .pkg .price{display:block;color:var(--accent);font-weight:600;margin:2px 0}
   .pkg .desc{display:block}
   #ok-msg{display:none;background:#d1fae5;color:#065f46;border:1px solid #6ee7b7;border-radius:10px;padding:16px;text-align:center;font-size:15px;font-weight:600;margin-top:16px}
+  input.invalid,select.invalid,textarea.invalid{border-color:#dc2626!important;background:#fef2f2;outline:2px solid #fecaca}
+  label.invalid-label{color:#b91c1c}
+  #val-overlay{position:absolute;left:0;top:0;width:100%;background:rgba(17,24,39,.35);z-index:9999;display:none}
+  #val-box{position:absolute;left:50%;transform:translateX(-50%);width:calc(100% - 32px);max-width:420px;background:#fff;border:2px solid #dc2626;border-radius:12px;padding:20px 22px;box-shadow:0 10px 30px rgba(0,0,0,.25)}
+  #val-box h3{margin:0 0 6px;font-size:16px;color:#b91c1c}
+  #val-box p{margin:0 0 10px;font-size:13px;color:#444}
+  #val-box ul{margin:0 0 16px;padding-left:20px;font-size:14px;color:#111;max-height:220px;overflow-y:auto}
+  #val-box li{margin:3px 0}
+  #val-box button{width:100%;padding:11px;border:none;border-radius:8px;background:#dc2626;color:#fff;font-size:14px;font-weight:600;font-family:inherit;cursor:pointer}
+  #val-box button:hover{background:#b91c1c}
   footer{color:var(--muted);font-size:.78rem;margin-top:18px}
 </style>
 </head>
@@ -236,6 +246,7 @@ function addRow() {
       el("div", {}, [el("label", { for: "t" + id, text: "Audition time" }), time])
     ])
   ]);
+  row._els = { school, otherSchool, date };
   row._get = () => {
     const sn = school.value === "__other" ? otherSchool.value.trim() : school.value;
     const fmtD = v => { const [y, m, d] = v.split("-").map(Number); return new Date(y, m - 1, d).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", year: "numeric" }); };
@@ -268,19 +279,72 @@ $("prep").addEventListener("change", () => { $("prepOther").hidden = $("prep").v
 $("add").addEventListener("click", addRow);
 addRow();
 
+// Required-field check: lists everything missing in a popup next to the Send
+// button and turns those fields red (same behavior as the Book a Trip form).
+function markInvalid(elm) {
+  elm.classList.add("invalid");
+  const lab = elm.id && document.querySelector('label[for="' + elm.id + '"]');
+  if (lab) lab.classList.add("invalid-label");
+}
+function clearInvalid(elm) {
+  if (!elm || !elm.classList) return;
+  elm.classList.remove("invalid");
+  const lab = elm.id && document.querySelector('label[for="' + elm.id + '"]');
+  if (lab) lab.classList.remove("invalid-label");
+}
+$("f").addEventListener("input", e => clearInvalid(e.target));
+$("f").addEventListener("change", e => clearInvalid(e.target));
+function showValPopup(labels, firstEl) {
+  let o = $("val-overlay");
+  if (!o) {
+    o = document.createElement("div");
+    o.id = "val-overlay";
+    o.innerHTML = '<div id="val-box" role="alertdialog" aria-modal="true"><h3>Please complete the required fields</h3>' +
+      '<p>These fields still need to be filled in:</p><ul></ul><button type="button">OK</button></div>';
+    document.body.appendChild(o);
+    o.addEventListener("click", e => { if (e.target === o) o.querySelector("button").click(); });
+  }
+  const ul = o.querySelector("ul");
+  ul.innerHTML = "";
+  labels.forEach(t => { const li = document.createElement("li"); li.textContent = t; ul.appendChild(li); });
+  o.querySelector("button").onclick = () => {
+    o.style.display = "none";
+    firstEl.scrollIntoView({ behavior: "smooth", block: "center" });
+    setTimeout(() => { try { firstEl.focus({ preventScroll: true }); } catch (x) {} }, 400);
+  };
+  o.style.display = "block";
+  o.style.height = document.documentElement.scrollHeight + "px";
+  const box = $("val-box");
+  // Anchored just above the Send button (where the user is looking), which
+  // also keeps it on-screen when embedded in a tall auto-sized iframe.
+  const btnTop = $("submit-btn").getBoundingClientRect().top + window.pageYOffset;
+  box.style.top = Math.max(10, btnTop - box.offsetHeight - 12) + "px";
+  o.querySelector("button").focus({ preventScroll: true });
+}
+
 $("f").addEventListener("submit", e => {
   e.preventDefault();
   const err = $("err"); err.hidden = true;
   const v = id => $(id).value.trim();
   const picks = [...rows.children].map(r => r._get()).filter(p => p.school);
+  document.querySelectorAll(".invalid,.invalid-label").forEach(n => n.classList.remove("invalid", "invalid-label"));
   const problems = [];
-  if (!v("student")) problems.push("student name");
-  if (!v("parent")) problems.push("parent / guardian name");
-  if (!/^\S+@\S+\.\S+$/.test(v("email"))) problems.push("a valid email");
-  if (v("phone").replace(/\D/g, "").length < 10) problems.push("a mobile phone number");
-  if (!picks.length) problems.push("at least one school");
-  if (picks.some(p => !p.date)) problems.push("an audition date for each school");
-  if (problems.length) { err.textContent = "Please add " + problems.join(", ") + "."; err.hidden = false; return; }
+  const flag = (label, elm) => { problems.push({ label, elm }); markInvalid(elm); };
+  if (!v("student")) flag("Student name", $("student"));
+  if (!v("parent")) flag("Parent / guardian name", $("parent"));
+  if (!v("email")) flag("Email", $("email"));
+  else if (!/^\S+@\S+\.\S+$/.test(v("email"))) flag("Email (invalid format)", $("email"));
+  if (!v("phone")) flag("Mobile phone", $("phone"));
+  else if (v("phone").replace(/\D/g, "").length < 10) flag("Mobile phone (needs at least 10 digits)", $("phone"));
+  if (!picks.length) {
+    const first = rows.children[0]._els;
+    flag("School 1 \u2013 College", first.school.value === "__other" ? first.otherSchool : first.school);
+  }
+  [...rows.children].forEach((r, i) => {
+    const pk = r._get();
+    if (pk.school && !pk.date) flag("School " + (i + 1) + " \u2013 Audition date", r._els.date);
+  });
+  if (problems.length) { showValPopup(problems.map(x => x.label), problems[0].elm); return; }
 
   const pkg = document.querySelector('input[name="pkg"]:checked');
   const pv = $("prep").value;
