@@ -30111,6 +30111,44 @@ function meetingsOnDate(dateStr){
   return db.planner.filter(function(t){return t.meetLink && t.dueDate===dateStr;})
     .sort(function(a,b){return (a.dueTime||'').localeCompare(b.dueTime||'');});
 }
+// Keeps the Google Calendar event behind a Meet task in step with the task.
+// Never blocks the local save/delete: failures only toast a warning. Uses the
+// silent token getter so editing a task never redirects to Google login.
+async function meetEventRequest(method, eventId, body, sendUpdates){
+  var token = await getDriveTokenSilent();
+  if(!token) return {ok:false, reason:'Google is not connected'};
+  try{
+    var r = await fetch('https://www.googleapis.com/calendar/v3/calendars/primary/events/'+encodeURIComponent(eventId)+'?sendUpdates='+(sendUpdates||'none'),{
+      method:method,
+      headers:Object.assign({Authorization:'Bearer '+token}, body?{'Content-Type':'application/json'}:{}),
+      body: body?JSON.stringify(body):undefined
+    });
+    if(r.ok || r.status===204) return {ok:true};
+    // Event already gone from Google (deleted there) — nothing left to sync.
+    if(r.status===404 || r.status===410) return {ok:true, gone:true};
+    var j = {}; try{ j = await r.json(); }catch(e){}
+    return {ok:false, reason:(j.error&&j.error.message)||('HTTP '+r.status)};
+  }catch(e){ return {ok:false, reason:e.message}; }
+}
+async function syncMeetEventUpdate(task){
+  var start = new Date(task.dueDate+'T'+(task.dueTime||'00:00')+':00');
+  if(isNaN(start)) return;
+  var end = new Date(start.getTime()+(task.meetDurationMin||30)*60000);
+  var tz = (Intl.DateTimeFormat().resolvedOptions().timeZone) || 'America/New_York';
+  var res = await meetEventRequest('PATCH', task.meetEventId, {
+    summary: (task.title||'').replace(/^Google Meet:\s*/,''),
+    start:{dateTime:meetLocalIso(start), timeZone:tz},
+    end:{dateTime:meetLocalIso(end), timeZone:tz}
+  }, task.meetInvited?'all':'none');
+  if(!res.ok) toast('Task saved, but the Google Calendar event was not updated: '+res.reason,'err');
+  else toast('Task saved and Google Calendar event updated');
+}
+async function syncMeetEventDelete(task){
+  var res = await meetEventRequest('DELETE', task.meetEventId, null, task.meetInvited?'all':'none');
+  if(!res.ok) toast('Task deleted, but the Google Calendar event was not removed: '+res.reason,'err');
+  else toast('Task deleted and Google Calendar event cancelled');
+}
+
 function openMeetForm(clientId){
   var c = db.clients.find(function(x){return x.id===clientId;}) || {};
   var d = new Date(); d.setDate(d.getDate()+1);
@@ -30210,7 +30248,8 @@ async function scheduleMeet(clientId){
     meetLink: meetLink,
     meetEventId: ev.id,
     meetEventUrl: ev.htmlLink||'',
-    meetDurationMin: dur
+    meetDurationMin: dur,
+    meetInvited: !!(invite && email)
   };
   db.planner.push(task);
   db.clients = db.clients.map(function(x){
@@ -30770,9 +30809,15 @@ function saveTask(id){
     tripId: gv('tk-trip'),
     desc: getTaskDesc()
   };
+  var meetSyncTask = null;
   if(id){
+    var prevTask = db.planner.find(function(t){return t.id===id;}) || {};
     db.planner = db.planner.map(function(t){return t.id===id?Object.assign({},t,data):t;});
     toast('Task updated');
+    // A Google Meet task: push a changed title/date/time to its calendar event.
+    if(prevTask.meetEventId && (prevTask.title!==data.title || prevTask.dueDate!==data.dueDate || (prevTask.dueTime||'')!==(data.dueTime||''))){
+      meetSyncTask = Object.assign({},prevTask,data);
+    }
   } else {
     data.id = newId('PL', db.planner);
     data.createdAt = today();
@@ -30781,6 +30826,7 @@ function saveTask(id){
   }
   if(!wasDone && data.done) logTaskCompletionNote(db.planner.find(function(t){return t.id===(id||data.id);}));
   saveDB();closeModal();render();
+  if(meetSyncTask) syncMeetEventUpdate(meetSyncTask);
 }
 
 // skipRender: the planner checkbox handler passes true so checking a task
@@ -30814,11 +30860,14 @@ function logTaskCompletionNote(task){
 }
 
 function deleteTask(id){
-  if(!confirm('Delete this task?')) return;
+  var delTask = db.planner.find(function(t){return t.id===id;});
+  var isMeet = !!(delTask && delTask.meetEventId);
+  if(!confirm(isMeet ? 'Delete this task? Its Google Calendar event and Meet will be cancelled too.' : 'Delete this task?')) return;
   snapshot('Delete task');
   db.planner = db.planner.filter(function(t){return t.id!==id;});
   saveDB();render();
   toast('Task deleted');
+  if(isMeet) syncMeetEventDelete(delTask);
 }
 
 // Clicking a task opens this "notes" window — a note typed here is appended to
