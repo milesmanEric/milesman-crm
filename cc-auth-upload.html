@@ -41,6 +41,18 @@
   .file-picked{display:none;align-items:center;justify-content:space-between;border:1px solid #d1d5db;border-radius:10px;padding:12px 14px;background:#fafafa;font-size:13px}
   .file-picked .name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#111;font-weight:600}
   .file-picked .remove-btn{background:none;border:none;color:#dc2626;cursor:pointer;font-size:16px;flex-shrink:0;margin-left:10px}
+  .v-bad{border-color:#dc2626!important;background-color:#fef2f2!important;outline:2px solid #fecaca}
+  .field > label.v-bad-label{color:#b91c1c}
+  .card-type-opts.v-bad{outline:2px solid #fecaca;outline-offset:3px;border-radius:9px;background-color:transparent!important}
+  .card-type-opts.v-bad .card-type-opt span{border-color:#dc2626;background:#fef2f2}
+  #val-overlay{position:absolute;left:0;top:0;width:100%;background:rgba(17,24,39,.35);z-index:9999;display:none}
+  #val-box{position:absolute;left:50%;transform:translateX(-50%);width:calc(100% - 32px);max-width:420px;background:#fff;border:2px solid #dc2626;border-radius:12px;padding:20px 22px;box-shadow:0 10px 30px rgba(0,0,0,.25)}
+  #val-box h3{margin:0 0 6px;font-size:16px;color:#b91c1c}
+  #val-box p{margin:0 0 10px;font-size:13px;color:#444}
+  #val-box ul{margin:0 0 16px;padding-left:20px;font-size:14px;color:#111;max-height:220px;overflow-y:auto}
+  #val-box li{margin:3px 0}
+  #val-box button{width:100%;padding:11px;border:none;border-radius:8px;background:#dc2626;color:#fff;font-size:14px;font-weight:600;font-family:inherit;cursor:pointer;margin:0}
+  #val-box button:hover{background:#b91c1c}
   #error-msg,#error-msg-upload{display:none;background:#fef2f2;color:#991b1b;border:1px solid #fecaca;border-radius:10px;padding:12px 14px;font-size:13px;margin-bottom:16px}
   #ok-msg{display:none;background:#d1fae5;color:#065f46;border:1px solid #6ee7b7;border-radius:10px;padding:18px;text-align:center;font-size:14px;font-weight:600;margin-bottom:20px}
   #ok-msg .next-step{font-weight:400;margin-top:10px;line-height:1.5}
@@ -85,7 +97,7 @@
 
     <div id="error-msg"></div>
 
-    <form id="fill-form">
+    <form id="fill-form" novalidate>
       <div id="identify-fields-fill" style="display:none">
         <div class="field">
           <label>Your Full Name *</label>
@@ -185,7 +197,7 @@
       <a href="https://themilesman.com/wp-content/uploads/2026/10/cc-authorization-2.pdf" target="_blank" rel="noopener" style="font-size:13px;color:#2563eb;font-weight:600">Download the blank form (PDF)</a>
     </div>
 
-    <form id="cc-auth-form">
+    <form id="cc-auth-form" novalidate>
       <div id="identify-fields" style="display:none">
         <div class="field">
           <label>Your Full Name *</label>
@@ -539,6 +551,7 @@
   fillForm.addEventListener('submit', function(e){
     e.preventDefault();
     fillErrorEl.style.display = 'none';
+    if(!validateFillForm()) return;
 
     var submittedName = clientName;
     var submittedEmail = '';
@@ -632,6 +645,7 @@
       return;
     }
     selectedFile = file;
+    clearBad(dropZone);
     filePickedName.textContent = file.name+' ('+Math.round(file.size/1024)+' KB)';
     filePicked.style.display = 'flex';
     dropZone.style.display = 'none';
@@ -655,6 +669,115 @@
     if(f) pickFile(f);
   });
 
+  // ── Required-field popup (same behavior as the other public forms) ──
+  // Each problem is {label, mark, focus}: mark is the node that turns red,
+  // focus is what gets the cursor when the visitor clicks OK.
+  function markBad(node){
+    node.classList.add('v-bad');
+    var f = node.closest('.field');
+    var lab = f ? f.querySelector(':scope > label') : null;
+    if(lab) lab.classList.add('v-bad-label');
+  }
+  function clearBad(node){
+    if(!node || !node.classList) return;
+    node.classList.remove('v-bad');
+    var f = node.closest ? node.closest('.field') : null;
+    var lab = f ? f.querySelector(':scope > label') : null;
+    if(lab) lab.classList.remove('v-bad-label');
+  }
+  function badNodeFor(t){
+    if(t.name === 'cc-card-type') return t.closest('.card-type-opts');
+    if(t.id === 'file-input') return document.getElementById('drop-zone');
+    return t;
+  }
+  [document.getElementById('fill-form'), document.getElementById('cc-auth-form')].forEach(function(f){
+    f.addEventListener('input', function(e){ clearBad(badNodeFor(e.target)); });
+    f.addEventListener('change', function(e){ clearBad(badNodeFor(e.target)); });
+  });
+  sigCanvas.addEventListener('pointerdown', function(){ clearBad(sigCanvas.closest('.sig-pad-wrap')); });
+  function showValPopup(problems, anchorBtn){
+    var o = document.getElementById('val-overlay');
+    if(!o){
+      o = document.createElement('div');
+      o.id = 'val-overlay';
+      o.innerHTML = '<div id="val-box" role="alertdialog" aria-modal="true"><h3>Please complete the required fields</h3>'+
+        '<p>These fields still need to be filled in:</p><ul></ul><button type="button">OK</button></div>';
+      document.body.appendChild(o);
+      o.addEventListener('click', function(e){ if(e.target === o) o.querySelector('button').click(); });
+    }
+    var ul = o.querySelector('ul');
+    ul.innerHTML = '';
+    problems.forEach(function(pr){
+      var li = document.createElement('li');
+      li.textContent = pr.label;
+      ul.appendChild(li);
+    });
+    var first = problems[0];
+    o.querySelector('button').onclick = function(){
+      o.style.display = 'none';
+      first.mark.scrollIntoView({behavior:'smooth', block:'center'});
+      setTimeout(function(){ try{ (first.focus || first.mark).focus({preventScroll:true}); }catch(err){} }, 400);
+    };
+    o.style.display = 'block';
+    o.style.height = document.documentElement.scrollHeight + 'px';
+    var box = document.getElementById('val-box');
+    // Anchored just above the submit button (where the visitor is looking),
+    // which also keeps it on-screen inside a tall auto-sized iframe.
+    var btnTop = anchorBtn.getBoundingClientRect().top + window.pageYOffset;
+    box.style.top = Math.max(10, btnTop - box.offsetHeight - 12) + 'px';
+    o.querySelector('button').focus({preventScroll:true});
+  }
+  function collectProblems(rules){
+    document.querySelectorAll('.v-bad').forEach(clearBad);
+    var problems = [];
+    rules.forEach(function(r){
+      if(r.ok) return;
+      markBad(r.mark);
+      problems.push(r);
+    });
+    return problems;
+  }
+  function blank(id){ return !(document.getElementById(id).value || '').trim(); }
+  function badEmail(id){ return !/^\S+@\S+\.\S+$/.test((document.getElementById(id).value || '').trim()); }
+  function identifyRules(nameId, emailId){
+    if(clientId) return [];
+    var nm = document.getElementById(nameId), em = document.getElementById(emailId);
+    return [
+      {label:'Your Full Name', mark:nm, ok:!blank(nameId)},
+      {label: blank(emailId) ? 'Your Email' : 'Your Email (invalid format)', mark:em, ok:!blank(emailId) && !badEmail(emailId)}
+    ];
+  }
+  function validateFillForm(){
+    function t(id, label){ return {label:label, mark:document.getElementById(id), ok:!blank(id)}; }
+    var typeBox = document.querySelector('#fill-form .card-type-opts');
+    var rules = identifyRules('identify-name-fill', 'identify-email-fill').concat([
+      t('cc-cardholder-name', 'Cardholder name (in the authorization text)'),
+      t('cc-billing-address', 'Billing Address'),
+      t('cc-billing-city', 'City'),
+      t('cc-billing-state', 'State'),
+      t('cc-billing-zip', 'Zip Code'),
+      t('cc-phone', 'Phone'),
+      {label:'Credit Card Type', mark:typeBox, focus:typeBox.querySelector('input'), ok:!!document.querySelector('input[name="cc-card-type"]:checked')},
+      t('cc-card-number', 'Credit Card Number'),
+      t('cc-exp-date', 'Expiration Date'),
+      t('cc-cvv', 'Security Code'),
+      {label:"Cardholder's Signature", mark:sigCanvas.closest('.sig-pad-wrap'), ok:sigHasStroke}
+    ]);
+    var problems = collectProblems(rules);
+    if(!problems.length) return true;
+    showValPopup(problems, fillSubmitBtn);
+    return false;
+  }
+  function validateUploadForm(){
+    var rules = identifyRules('identify-name', 'identify-email').concat([
+      {label:'Completed Credit Card Authorization Form (PDF)', mark:dropZone, ok:!!selectedFile}
+    ]);
+    var problems = collectProblems(rules);
+    if(!problems.length) return true;
+    showValPopup(problems, uploadSubmitBtn);
+    return false;
+  }
+
   var identifyNameInput = document.getElementById('identify-name');
   var identifyEmailInput = document.getElementById('identify-email');
   var uploadForm = document.getElementById('cc-auth-form');
@@ -662,6 +785,7 @@
   uploadForm.addEventListener('submit', function(e){
     e.preventDefault();
     clearUploadError();
+    if(!validateUploadForm()) return;
 
     var submittedName = clientName;
     var submittedEmail = '';
