@@ -22,6 +22,7 @@
 <ul>
 <li><strong>CRM</strong>: <a href="index.html">index.html</a></li>
 <li><strong>Public intake form</strong>: <a href="intake-form.html">intake-form.html</a> — embedded on <code>themilesman.com/book-a-trip-form/</code> via an <code>&lt;iframe&gt;</code></li>
+<li><strong>Required-field popup</strong> (all public forms): <code>intake-form.html</code>, <code>additional-travelers-form.html</code> and <code>audition-intake-form.html</code> each carry a copy of the same <code>validateRequired()</code>/<code>showValPopup()</code> code (form has <code>novalidate</code>; lists every missing/invalid required field in a popup anchored above the Send button and adds a red highlight class that clears on input). Copies are hand-synced, so change one and change the others. The website&#39;s contact form (WordPress page 1224, Formspree) has its own copy in a separate <code>wp:html</code> block after the gclid block — a document-level capture-phase <code>submit</code> listener that runs before the page&#39;s own send handler; remove that block to undo it.</li>
 <li><strong>Public credit card authorization upload</strong>: <a href="cc-auth-upload.html">cc-auth-upload.html</a> — a personalized per-client link (§4.12), not embedded anywhere</li>
 </ul>
 <hr>
