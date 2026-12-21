@@ -159,6 +159,7 @@ nav{padding:10px 8px}
 .cal-trip-end{background:#d1fae5;color:#065f46;border-left:3px solid #059669}
 .cal-trip-span{background:#f3f4f6;color:#374151;border-left:3px solid #9ca3af}
 .cal-trip-payment{background:#fef3c7;color:#92400e;border-left:3px solid #d97706}
+.cal-meet{background:#d1fae5;color:#065f46;border-left:3px solid #059669}
 .cal-nav{display:flex;align-items:center;gap:12px}
 .cal-nav-btn{padding:6px 14px;border-radius:7px;border:1px solid #d1d5db;background:#fff;cursor:pointer;font-size:13px;font-family:inherit;color:#374151}
 .cal-nav-btn:hover{background:#f3f4f6}
@@ -797,7 +798,9 @@ const DRIVE_CLIENT_ID  = '493779520648-pnchnino12e0dc893do88bikt041u5sa.apps.goo
 // flow needed, but an *existing* mm_drive_token obtained before either scope
 // was added won't carry it retroactively; the user needs to reconnect Drive
 // once for a token that actually has both.
-const DRIVE_SCOPE      = 'https://www.googleapis.com/auth/drive.file openid email https://www.googleapis.com/auth/analytics.readonly https://www.googleapis.com/auth/adwords';
+// calendar.events (added for the client record's Schedule Google Meet button)
+// follows the same rule: reconnect Google once to pick it up.
+const DRIVE_SCOPE      = 'https://www.googleapis.com/auth/drive.file openid email https://www.googleapis.com/auth/analytics.readonly https://www.googleapis.com/auth/adwords https://www.googleapis.com/auth/calendar.events';
 const DRIVE_REDIRECT   = 'https://milesmaneric.github.io/milesman-crm/';
 const DRIVE_AUTH_SERVER = 'https://milesman-auth.vercel.app';
 // Public, standalone page (§4.12) a client uploads their completed credit
@@ -19738,6 +19741,9 @@ function renderCalendar(){
       return '<div class="'+cls+'" data-trip-id="'+t.id+'" title="'+t.clientName+': '+t.destination+(tp==='start'?' (departs)':tp==='end'?' (returns)':'')+'">'+label+'</div>';
     }).join('');
     if(trips.length>3) tripHtml+='<div style="font-size:9px;color:#888">+' +(trips.length-3)+' more</div>';
+    tripHtml += meetingsOnDate(dateStr).map(function(m){
+      return '<div class="cal-trip cal-meet" data-meet-task-id="'+m.id+'" title="Google Meet: '+escHtml(m.title)+' ('+meetTimeLabel(m.dueTime)+')">&#128249; '+meetTimeLabel(m.dueTime)+' '+escHtml(m.title.replace(/^Google Meet:\s*/,''))+'</div>';
+    }).join('');
     cells+='<div class="cal-cell'+(isToday?' today':'')+'" data-date="'+dateStr+'" style="cursor:pointer">'+dayNumHtml+tripHtml+'</div>';
   }
   // Pad end
@@ -19778,6 +19784,13 @@ function renderCalendar(){
     });
   });
 
+  document.querySelectorAll('.cal-meet[data-meet-task-id]').forEach(function(el){
+    el.addEventListener('click',function(e){
+      e.stopPropagation();
+      openTaskForm(el.dataset.meetTaskId);
+    });
+  });
+
   document.querySelectorAll('.cal-cell[data-date]').forEach(function(cell){
     cell.addEventListener('click', function(){
       openDayTripsModal(cell.dataset.date, tripMap[cell.dataset.date]||[]);
@@ -19807,14 +19820,27 @@ function openDayTripsModal(dateStr, entries){
     '</tr>';
   }).join('');
 
+  var meets = meetingsOnDate(dateStr);
+  var meetHtml = meets.length ?
+    '<div style="margin:8px 0 12px"><div style="font-size:11px;font-weight:700;color:#888;text-transform:uppercase;margin-bottom:4px">Google Meets</div>'+
+    meets.map(function(m){
+      var cl = db.clients.find(function(x){return x.id===m.clientId;});
+      return '<div style="display:flex;align-items:center;gap:10px;padding:6px 0;border-bottom:1px solid #f3f4f6;font-size:13px">'+
+        '<span style="color:#059669;font-weight:600;white-space:nowrap">'+meetTimeLabel(m.dueTime)+'</span>'+
+        '<span class="day-meet-row" data-task-id="'+m.id+'" style="flex:1;color:#2563eb;text-decoration:underline;cursor:pointer">'+escHtml(m.title)+(cl?' — '+escHtml(cl.name):'')+'</span>'+
+        '<a href="'+escHtml(m.meetLink)+'" target="_blank" rel="noopener" style="color:#fff;background:#059669;border-radius:6px;padding:3px 10px;font-size:11px;text-decoration:none">Join</a>'+
+      '</div>';
+    }).join('')+'</div>' : '';
+
   $('modal').innerHTML =
     '<div class="modal-hdr"><div class="modal-title">'+dateLabel+'</div><button class="close-btn" id="modal-close">&#x2715;</button></div>'+
+    meetHtml+
     (trips.length ?
       '<div class="tbl-wrap"><table>'+
         '<thead><tr><th>Client</th><th>Destination</th><th>Status</th><th>Supplier</th><th style="text-align:right">Value</th></tr></thead>'+
         '<tbody>'+rows+'</tbody>'+
       '</table></div>'
-    : '<div class="empty">No trips on this day</div>')+
+    : (meets.length ? '' : '<div class="empty">No trips on this day</div>'))+
     '<div class="form-actions form-actions-sticky">'+
       '<button class="cancel-btn" id="modal-close2">Close</button>'+
       '<button class="save-btn" id="day-add-trip">+ Add Trip</button>'+
@@ -19830,6 +19856,12 @@ function openDayTripsModal(dateStr, entries){
       var ddInput = document.getElementById('tdd');
       if(ddInput) ddInput.value = dateStr;
     }, 50);
+  });
+  document.querySelectorAll('.day-meet-row').forEach(function(row){
+    row.addEventListener('click', function(){
+      closeModal();
+      openTaskForm(row.dataset.taskId);
+    });
   });
   document.querySelectorAll('.day-trip-row').forEach(function(row){
     row.addEventListener('click', function(){
@@ -22286,9 +22318,10 @@ function openClientForm(id){
           return ad.localeCompare(bd);
         }) : [];
         var addBtn = '<button type="button" class="client-add-task-btn" style="padding:3px 10px;border-radius:6px;border:1px solid #d1d5db;background:#fff;color:#2563eb;cursor:pointer;font-size:11px;font-family:inherit">+ Add Task</button>';
+        var meetBtn = '<button type="button" class="client-schedule-meet-btn" title="Create a Google Meet, add it to the CRM calendar and schedule it as a task" style="padding:3px 10px;border-radius:6px;border:1px solid #d1d5db;background:#fff;color:#059669;cursor:pointer;font-size:11px;font-family:inherit;margin-right:6px">&#128249; Schedule Google Meet</button>';
         if(!clientTasks.length){
           return '<div class="field full" style="margin-bottom:12px">'+
-            '<div style="display:flex;justify-content:space-between;align-items:center"><label>Tasks (0)</label>'+addBtn+'</div>'+
+            '<div style="display:flex;justify-content:space-between;align-items:center"><label>Tasks (0)</label><span>'+meetBtn+addBtn+'</span></div>'+
             '<div style="color:#aaa;font-size:12px;padding:8px 0">No tasks yet.</div>'+
           '</div>';
         }
@@ -22301,7 +22334,7 @@ function openClientForm(id){
           '</tr>';
         }).join('');
         return '<div class="field full" style="margin-bottom:12px">'+
-          '<div style="display:flex;justify-content:space-between;align-items:center"><label>Tasks ('+clientTasks.length+')</label>'+addBtn+'</div>'+
+          '<div style="display:flex;justify-content:space-between;align-items:center"><label>Tasks ('+clientTasks.length+')</label><span>'+meetBtn+addBtn+'</span></div>'+
           '<div style="border:1px solid #e5e7eb;border-radius:8px;overflow:hidden;max-height:220px;overflow-y:auto">'+
           '<table style="width:100%;border-collapse:collapse">'+
           '<thead><tr style="background:#f3f4f6">'+
@@ -22344,6 +22377,14 @@ function openClientForm(id){
     row.addEventListener('click', function(){
       closeModal();
       openTaskForm(row.dataset.taskId);
+    });
+  });
+  document.querySelectorAll('.client-schedule-meet-btn').forEach(function(btn){
+    btn.addEventListener('click', function(){
+      // Same save-first reasoning as the + Add Task button below.
+      var savedId = saveClient(id);
+      if(!savedId) return;
+      openMeetForm(savedId);
     });
   });
   document.querySelectorAll('.client-add-task-btn').forEach(function(btn){
@@ -30035,6 +30076,141 @@ function taskVendorContactOptionsHtml(vendorId, selectedId){
     return '<option value="'+x.contact.id+'"'+(x.contact.id===selectedId?' selected':'')+'>'+x.contact.name+' — '+x.vendor.name+'</option>';
   }).join('');
 }
+// ── Google Meet scheduling ────────────────────────────────────────────────
+// Creates a Google Calendar event with a Meet link (Calendar API,
+// conferenceData.createRequest), then records it in the CRM as a Planner task
+// (meetLink/meetEventId/meetEnd fields) — the CRM Calendar page and day popup
+// show every task that carries a meetLink. Needs the calendar.events scope
+// (see DRIVE_SCOPE): a Google connection made before it was added gets a 403
+// and is offered a one-time reconnect.
+function meetPad(n){ return String(n).padStart(2,'0'); }
+function meetLocalIso(d){
+  return d.getFullYear()+'-'+meetPad(d.getMonth()+1)+'-'+meetPad(d.getDate())+'T'+meetPad(d.getHours())+':'+meetPad(d.getMinutes())+':00';
+}
+function meetTimeLabel(hhmm){
+  if(!hhmm) return '';
+  var p=hhmm.split(':'), h=Number(p[0]), m=p[1]||'00';
+  return (h%12||12)+':'+m+(h>=12?'pm':'am');
+}
+function meetingsOnDate(dateStr){
+  return db.planner.filter(function(t){return t.meetLink && t.dueDate===dateStr;})
+    .sort(function(a,b){return (a.dueTime||'').localeCompare(b.dueTime||'');});
+}
+function openMeetForm(clientId){
+  var c = db.clients.find(function(x){return x.id===clientId;}) || {};
+  var d = new Date(); d.setDate(d.getDate()+1);
+  var defDate = d.getFullYear()+'-'+meetPad(d.getMonth()+1)+'-'+meetPad(d.getDate());
+  $('modal').innerHTML=
+    '<div class="modal-hdr"><div class="modal-title">Schedule Google Meet</div><button class="close-btn" id="modal-close">&#x2715;</button></div>'+
+    '<div class="fg">'+
+      fld('Meeting Title', inp('mt-title','text','Meeting with '+(c.name||'client')), true)+
+      fld('Date', inp('mt-date','date',defDate), true)+
+      fld('Start Time', inp('mt-time','time','10:00'), true)+
+      fld('Duration','<select id="mt-dur"><option value="15">15 minutes</option><option value="30" selected>30 minutes</option><option value="45">45 minutes</option><option value="60">1 hour</option><option value="90">1.5 hours</option></select>')+
+      fld('Client Email', inp('mt-email','email',c.email||''))+
+      fld('Notes / Agenda','<textarea id="mt-notes" rows="3" style="width:100%;box-sizing:border-box;font-family:inherit;font-size:13px;padding:8px;border:1px solid #d1d5db;border-radius:6px"></textarea>', true)+
+      '<div class="field full"><label style="display:flex;align-items:center;gap:8px;text-transform:none;font-weight:400;font-size:13px;cursor:pointer"><input type="checkbox" id="mt-invite" checked style="width:14px;height:14px"> Email the Google Calendar invite (with the Meet link) to the client</label></div>'+
+    '</div>'+
+    '<div class="form-actions form-actions-sticky"><button class="cancel-btn" id="modal-cancel">Cancel</button><button class="save-btn" id="mt-save">Schedule Meet</button></div>';
+  $('overlay').classList.add('open');
+  $('modal-close').addEventListener('click',closeModal);
+  $('modal-cancel').addEventListener('click',closeModal);
+  $('mt-save').addEventListener('click',function(){ scheduleMeet(clientId); });
+}
+async function scheduleMeet(clientId){
+  var title = gv('mt-title'), date = gv('mt-date'), time = gv('mt-time');
+  var dur = parseInt(gv('mt-dur'),10)||30;
+  var email = gv('mt-email'), notes = gv('mt-notes');
+  var invite = !!($('mt-invite') && $('mt-invite').checked);
+  if(!title || !date || !time){ toast('Title, date and start time are required','err'); return; }
+  var c = db.clients.find(function(x){return x.id===clientId;});
+  if(!c){ toast('Client not found','err'); return; }
+  var btn = $('mt-save');
+  if(btn){ btn.disabled = true; btn.textContent = 'Scheduling…'; }
+  function reset(){ if(btn){ btn.disabled = false; btn.textContent = 'Schedule Meet'; } }
+
+  var token = await getDriveToken();
+  if(!token){ return; } // getDriveToken() has already started the Google login redirect
+
+  var start = new Date(date+'T'+time+':00');
+  var end = new Date(start.getTime()+dur*60000);
+  var tz = (Intl.DateTimeFormat().resolvedOptions().timeZone) || 'America/New_York';
+  var body = {
+    summary: title,
+    description: notes,
+    start: {dateTime: meetLocalIso(start), timeZone: tz},
+    end:   {dateTime: meetLocalIso(end),   timeZone: tz},
+    conferenceData: {createRequest: {requestId: 'mm-'+Date.now()+'-'+Math.random().toString(36).slice(2,8), conferenceSolutionKey: {type: 'hangoutsMeet'}}}
+  };
+  if(email) body.attendees = [{email: email.trim()}];
+
+  var r, ev;
+  try{
+    r = await fetch('https://www.googleapis.com/calendar/v3/calendars/primary/events?conferenceDataVersion=1&sendUpdates='+(invite&&email?'all':'none'),{
+      method:'POST',
+      headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},
+      body:JSON.stringify(body)
+    });
+    ev = await r.json();
+  }catch(e){
+    reset(); toast('Could not reach Google Calendar: '+e.message,'err'); return;
+  }
+  if(r.status===401 || r.status===403){
+    reset();
+    var detail = (ev && ev.error && ev.error.message) || ('HTTP '+r.status);
+    debugLog('Google Meet create refused: '+detail);
+    if(confirm('Google did not allow creating a calendar event ('+detail+').\n\nThis usually means your Google connection pre-dates Calendar access. Reconnect Google now to grant it? (Your meeting details will need to be re-entered afterward.)')){
+      localStorage.removeItem('mm_drive_token');
+      localStorage.removeItem('mm_drive_expiry');
+      localStorage.removeItem('mm_drive_refresh');
+      localStorage.setItem('mm_drive_action','meet');
+      await driveLogin();
+    }
+    return;
+  }
+  if(!r.ok || !ev.id){
+    reset();
+    toast('Google Calendar error: '+((ev&&ev.error&&ev.error.message)||('HTTP '+r.status)),'err');
+    return;
+  }
+  var meetLink = ev.hangoutLink || (ev.conferenceData && ev.conferenceData.entryPoints && (ev.conferenceData.entryPoints.find(function(p){return p.entryPointType==='video';})||{}).uri) || '';
+  if(!meetLink) toast('Event created, but Google did not return a Meet link yet — check the event in Google Calendar','err');
+
+  snapshot('Schedule Google Meet');
+  var task = {
+    id: newId('PL', db.planner),
+    createdAt: today(),
+    title: 'Google Meet: '+title,
+    phone: c.phone||'',
+    email: email,
+    dueDate: date,
+    dueTime: time,
+    done: false,
+    typeOverride: '',
+    completionNoteType: 'General',
+    clientId: clientId,
+    clientIds: [],
+    vendorId:'', vendorContactId:'', bizVendorContactId:'', communityContactId:'', corporateContactId:'', tripId:'',
+    desc: (meetLink?('Meet link: '+meetLink+'\n'):'')+'Time: '+meetTimeLabel(time)+' ('+dur+' min)'+(notes?('\n'+notes):''),
+    meetLink: meetLink,
+    meetEventId: ev.id,
+    meetEventUrl: ev.htmlLink||'',
+    meetDurationMin: dur
+  };
+  db.planner.push(task);
+  db.clients = db.clients.map(function(x){
+    if(x.id!==clientId) return x;
+    var nl = Array.isArray(x.notesLog)?x.notesLog.slice():[];
+    nl.push({ts:tsNow(),text:'Google Meet scheduled for '+date+' at '+meetTimeLabel(time)+(meetLink?(' — '+meetLink):''),noteType:'General',source:'planner'});
+    return Object.assign({},x,{notesLog:nl});
+  });
+  saveDB();
+  closeModal();
+  render();
+  toast('Google Meet scheduled — added to the calendar and Planner'+(invite&&email?', invite emailed':''));
+  if(meetLink){ try{ navigator.clipboard.writeText(meetLink); }catch(e){} }
+}
+
 function openTaskForm(id, prefillClientId){
   // prefillClientId lets a caller pre-link a specific client on a brand-new
   // task (e.g. the "+ Add Task" button on that client's own record) by
