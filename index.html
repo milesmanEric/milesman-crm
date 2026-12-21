@@ -287,7 +287,7 @@ tr:last-child td{border-bottom:none}
       <button class="nb" id="nb-bookmarks">&#128278; Bookmarks</button>
       <a class="nb" id="nb-public-site" href="https://themilesman.com/" target="_blank" rel="noopener">&#127760; Miles Man Site</a>
       <a class="nb" id="nb-wordpress" href="https://themilesman.com/wp-admin/" target="_blank" rel="noopener">&#128273; WordPress Admin</a>
-      <a class="nb" id="nb-drive-folder" href="https://drive.google.com/drive/folders/13AxCHf1smMI7P41eYkLiToKSqY1F7DRj" target="_blank" rel="noopener">&#128193; Google Drive Folder</a>
+      <a class="nb" id="nb-drive-folder" href="https://drive.google.com/drive/search?q=Miles%20Man%20Backups" target="_blank" rel="noopener">&#128193; Google Drive Folder</a>
       <a class="nb" id="nb-mailchimp" href="https://admin.mailchimp.com/" target="_blank" rel="noopener">&#128226; Mailchimp</a>
       <a class="nb" id="nb-canva" href="https://www.canva.com/" target="_blank" rel="noopener">&#127912; Canva</a>
       <a class="nb" id="nb-vercel" href="https://vercel.com/miles-man-s-projects/milesman-auth" target="_blank" rel="noopener">&#9650; Vercel</a>
@@ -30803,6 +30803,19 @@ function bindClick(id, handler){
   // confirm() prompt below instead of asking a human).
   bindClick('drive-btn', function(){ driveBackup(false); });
   bindClick('drive-restore-btn', driveRestore);
+  // The sidebar "Google Drive Folder" link used to be a hard-coded folder ID that
+  // belonged to the old (cancelled) Workspace -> "Can't access item" as eric@.
+  // If we already hold a Drive token, open the real backups folder directly;
+  // otherwise the href falls back to a Drive search for it.
+  (function(){var a=$('nb-drive-folder'); if(!a) return;
+    a.addEventListener('click',async function(ev){
+      if(!driveToken) return;
+      ev.preventDefault();
+      var w=window.open('about:blank','_blank');
+      try{ var id=await getOrCreateDriveBackupsFolder(driveToken);
+        if(w) w.location='https://drive.google.com/drive/folders/'+id; }
+      catch(e){ if(w) w.location=a.href; }
+    });})();
   bindClick('secure-sync-backup-btn', secureSyncBackup);
   bindClick('secure-sync-restore-btn', secureSyncRestore);
   bindClick('btn-copy-drive-refresh', copyDriveRefreshToken);
