@@ -41,6 +41,16 @@
   .submit-row{margin-top:24px}
   button[type="submit"]{width:100%;padding:13px;border-radius:9px;border:none;background:#2563eb;color:#fff;font-size:15px;font-weight:600;font-family:inherit;cursor:pointer}
   button[type="submit"]:hover{background:#1d4ed8}
+  .field.field-invalid input,.field.field-invalid select,.field.field-invalid textarea{border-color:#dc2626;background:#fef2f2;outline:2px solid #fecaca}
+  .field.field-invalid label{color:#b91c1c}
+  #val-overlay{position:absolute;left:0;top:0;width:100%;background:rgba(17,24,39,.35);z-index:9999;display:none}
+  #val-box{position:absolute;left:50%;transform:translateX(-50%);width:calc(100% - 32px);max-width:420px;background:#fff;border:2px solid #dc2626;border-radius:12px;padding:20px 22px;box-shadow:0 10px 30px rgba(0,0,0,.25)}
+  #val-box h3{margin:0 0 6px;font-size:16px;color:#b91c1c}
+  #val-box p{margin:0 0 10px;font-size:13px;color:#444}
+  #val-box ul{margin:0 0 16px;padding-left:20px;font-size:14px;color:#111;max-height:220px;overflow-y:auto}
+  #val-box li{margin:3px 0}
+  #val-box button{width:100%;padding:11px;border:none;border-radius:8px;background:#dc2626;color:#fff;font-size:14px;font-weight:600;font-family:inherit;cursor:pointer}
+  #val-box button:hover{background:#b91c1c}
   .footnote{text-align:center;font-size:12px;color:#999;margin-top:16px}
   #ok-msg{display:none;background:#d1fae5;color:#065f46;border:1px solid #6ee7b7;border-radius:10px;padding:16px;text-align:center;font-size:14px;font-weight:600;margin-bottom:20px}
   #more-travelers-notice{display:none;background:#fffbeb;border:1px solid #fde68a;border-radius:8px;padding:12px 14px;color:#92400e;font-size:13px;line-height:1.5;margin-bottom:20px}
@@ -61,7 +71,7 @@
 
   <div id="ok-msg">Thanks! This batch of travelers has been sent — we'll be in touch shortly.</div>
 
-  <form id="additional-travelers-form" action="https://submit-form.com/oFQ4LGF1w" method="POST">
+  <form id="additional-travelers-form" novalidate action="https://submit-form.com/oFQ4LGF1w" method="POST">
     <input type="hidden" name="_subject" value="Additional Travelers — Miles Man website">
     <input type="hidden" name="Additional Travelers Submission" value="Yes">
     <input type="hidden" id="primary-name-field" name="Primary Contact Name">
@@ -310,8 +320,82 @@
   });
 
   var form = document.getElementById('additional-travelers-form');
+  // Required-field check (the form has novalidate so the browser's single
+  // tooltip doesn't take over): lists every missing/invalid required field
+  // in a popup anchored beside the Send button, and turns each one red.
+  function fieldLabelText(el){
+    var f = el.closest('.field');
+    var lab = f ? f.querySelector('label') : null;
+    var t = lab ? lab.textContent : (el.getAttribute('name') || 'Required field');
+    t = t.replace(/\s*\*\s*$/, '').replace(/\s+/g,' ').trim();
+    var fg = el.closest('.fg'), prev = fg ? fg.previousElementSibling : null;
+    if(prev && prev.classList.contains('section-title') && /^Traveler\b/i.test(prev.textContent)) t = prev.textContent.trim()+' \u2013 '+t;
+    return t;
+  }
+  function clearInvalid(el){
+    var f = el.closest('.field');
+    if(f) f.classList.remove('field-invalid');
+  }
+  form.addEventListener('input', function(e){ clearInvalid(e.target); });
+  form.addEventListener('change', function(e){ clearInvalid(e.target); });
+  function closeValPopup(){
+    var o = document.getElementById('val-overlay');
+    if(o) o.style.display = 'none';
+  }
+  function showValPopup(labels, firstEl){
+    var o = document.getElementById('val-overlay');
+    if(!o){
+      o = document.createElement('div');
+      o.id = 'val-overlay';
+      o.innerHTML = '<div id="val-box" role="alertdialog" aria-modal="true"><h3>Please complete the required fields</h3>'+
+        '<p>These fields still need to be filled in:</p><ul></ul><button type="button">OK</button></div>';
+      document.body.appendChild(o);
+      o.addEventListener('click', function(e){ if(e.target === o) o.querySelector('button').click(); });
+    }
+    var ul = o.querySelector('ul');
+    ul.innerHTML = '';
+    labels.forEach(function(t){
+      var li = document.createElement('li');
+      li.textContent = t;
+      ul.appendChild(li);
+    });
+    o.querySelector('button').onclick = function(){
+      closeValPopup();
+      firstEl.scrollIntoView({behavior:'smooth', block:'center'});
+      setTimeout(function(){ try{ firstEl.focus({preventScroll:true}); }catch(err){} }, 400);
+    };
+    o.style.display = 'block';
+    o.style.height = document.documentElement.scrollHeight + 'px';
+    var box = document.getElementById('val-box');
+    // Anchor the box just above the Send button (the user's eyes are there),
+    // which also keeps it on-screen when this page is embedded in a tall,
+    // auto-sized iframe where "centered in the frame" would be off-screen.
+    var btn = form.querySelector('button[type="submit"]');
+    var btnTop = btn.getBoundingClientRect().top + window.pageYOffset;
+    box.style.top = Math.max(10, btnTop - box.offsetHeight - 12) + 'px';
+    o.querySelector('button').focus({preventScroll:true});
+  }
+  function validateRequired(){
+    var bad = [], seen = {};
+    form.querySelectorAll('.field-invalid').forEach(function(f){ f.classList.remove('field-invalid'); });
+    form.querySelectorAll('input,select,textarea').forEach(function(el){
+      if(el.disabled || el.type === 'hidden') return;
+      if(!el.offsetParent && el.getClientRects().length === 0) return; // not visible
+      if(el.checkValidity()) return;
+      var f = el.closest('.field');
+      if(f) f.classList.add('field-invalid');
+      var t = fieldLabelText(el);
+      if(el.validity.typeMismatch && !el.validity.valueMissing) t += ' (invalid format)';
+      if(!seen[t]){ seen[t] = 1; bad.push(t); }
+      if(!bad.first) bad.first = el;
+    });
+    if(!bad.length) return true;
+    showValPopup(bad, bad.first);
+    return false;
+  }
   form.addEventListener('submit', function(e){
     e.preventDefault();
+    if(!validateRequired()) return;
     var data = new URLSearchParams(new FormData(form));
     // Same blank-field cleanup as intake-form.html's submit handler — drop
     // anything left empty so Formspark's notification email only shows
