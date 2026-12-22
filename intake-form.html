@@ -1536,5 +1536,17 @@
     reportHeight();
   }
 </script>
+<script>
+// US numbers only: 10 digits (optionally +1, optionally an extension) become
+// (xxx) xxx-xxxx. Anything else (international, two numbers, partial) is left as typed.
+function formatPhone(value){
+  if(typeof value!=='string') return value;
+  var m = value.trim().match(/^(?:\+?1[\s.\-]*)?\(?(\d{3})\)?[\s.\-]*(\d{3})[\s.\-]*(\d{4})(\s*(?:x|ext\.?|extension)\s*\d+)?$/i);
+  return m ? '('+m[1]+') '+m[2]+'-'+m[3]+(m[4]?' x'+m[4].replace(/\D/g,''):'') : value;
+}
+document.addEventListener('change', function(e){
+  if(e.target && e.target.type==='tel') e.target.value = formatPhone(e.target.value);
+}, true);
+</script>
 </body>
 </html>

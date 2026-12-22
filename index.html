@@ -2711,6 +2711,33 @@ function dbWipedDescription(){
 // what made a prior incident hard to root-cause after the fact.
 var _lastWipeWarningAt = 0;
 var _lastSaveFailWarningAt = 0;
+// US numbers only: 10 digits (optionally +1, optionally an extension) become
+// (xxx) xxx-xxxx. Anything else (international, two numbers, partial) is left as typed.
+function formatPhone(value){
+  if(typeof value!=='string') return value;
+  var m = value.trim().match(/^(?:\+?1[\s.\-]*)?\(?(\d{3})\)?[\s.\-]*(\d{3})[\s.\-]*(\d{4})(\s*(?:x|ext\.?|extension)\s*\d+)?$/i);
+  return m ? '('+m[1]+') '+m[2]+'-'+m[3]+(m[4]?' x'+m[4].replace(/\D/g,''):'') : value;
+}
+// Reformats every "phone" field anywhere in db (clients, suppliers, contacts,
+// tasks...), so imports and older records match too. Returns how many changed.
+function normalizePhones(node){
+  var changed = 0;
+  if(!node || typeof node!=='object') return changed;
+  Object.keys(node).forEach(function(k){
+    var v = node[k];
+    if(typeof v==='string'){
+      if(/phone$/i.test(k)){
+        var f = formatPhone(v);
+        if(f!==v){ node[k]=f; changed++; }
+      }
+    } else changed += normalizePhones(v);
+  });
+  return changed;
+}
+document.addEventListener('change', function(e){
+  var el = e.target;
+  if(el && el.tagName==='INPUT' && (el.type==='tel' || /phone|^vph$|^fp$/.test(el.id))) el.value = formatPhone(el.value);
+}, true);
 function saveDB(){
   if(_dbDecryptFailed){
     console.error('[CRM] Refusing to save — this device could not decrypt its existing data, and saving now would overwrite it before you can recover it. Use Restore from Google Drive, Secure Sync: Load, or the local Restore (JSON file import) to recover — any of those will clear this and allow saving again.');
@@ -2740,6 +2767,7 @@ function saveDB(){
   try{ scheduleSupplierLogoLookup(); }catch(e){}
   try{ scheduleMarketingCalendarPublish(); }catch(e){}
   try{
+    normalizePhones(db);
     var json = JSON.stringify(db);
     if(!window._loggedDbSize){
       window._loggedDbSize = true;
@@ -2906,6 +2934,7 @@ async function loadDB(){
       console.log('[CRM] Normalized '+migrated+' client names to Last, First format');
     }
     if(syncLeadTaskTitles()>0) saveDB();
+    if(normalizePhones(db)>0) saveDB();
     // "Text Message" was replaced by directional "Text Message Sent"/"Text
     // Message Received" types; existing notes logged under the old generic
     // type default to Received (safe to run repeatedly — nothing left to
@@ -11447,7 +11476,7 @@ function processTripFormRow(getVal, counters, opts){
       return null;
     }
     var tEmail=getVal(tp+' - Email');
-    var tPhone=getVal(tp+' - Phone');
+    var tPhone=formatPhone(getVal(tp+' - Phone'));
     var tStreetAddress=getVal(tp+' - Street Address');
     var tCity=getVal(tp+' - City');
     var tState=getVal(tp+' - State');
@@ -11648,7 +11677,7 @@ function processTripFormRow(getVal, counters, opts){
     counters.skipped++; return;
   }
   var email = getVal('Email');
-  var phone = getVal('Phone');
+  var phone = formatPhone(getVal('Phone'));
   var streetAddress = getVal('Street Address');
   var city = getVal('City');
   var state = getVal('State');
