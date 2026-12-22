@@ -15464,7 +15464,8 @@ function getCombinedPointsReportData(clientIds){
 // shows Paying Clients (see renderReports' points tab) and a trip can be
 // linked to a client who isn't one.
 function runPointsReport(explicitClientIds){
-  var container = document.getElementById('rpt-pts-results');
+  var container = document.querySelector('#modal #rpt-pts-results') && $('overlay').classList.contains('open')
+    ? document.querySelector('#modal #rpt-pts-results') : document.getElementById('rpt-pts-results');
   if(!container) return;
   var clientIds = explicitClientIds || Array.from(document.querySelectorAll('.rpt-pts-client-cb:checked')).map(function(cb){return cb.value;});
   if(!clientIds.length){
@@ -25234,23 +25235,27 @@ function tripClientIdsFromForm(){
   document.querySelectorAll('.trip-client-cb:checked').forEach(function(cb){ ids.push(cb.value); });
   return Array.from(new Set(ids));
 }
-// The trip form's "Run Combined Points Report" button — navigates to the
-// Reports page's Combined Points tab and runs the report immediately with
-// exactly the clients tripClientIdsFromForm() returns, passed explicitly to
-// runPointsReport() rather than relying on checkboxes there — the
-// traveler list only shows Paying Clients (see runPointsReport), so a
-// linked client who isn't one would otherwise have no checkbox to check at
-// all and would silently drop out of the report.
+// The trip form's "Run Combined Points Report" button — shows the report in a
+// pop-up on top of the trip (which stays open underneath) for exactly the
+// clients tripClientIdsFromForm() returns. Passed explicitly to
+// runPointsReport() rather than going through the Reports page's checkboxes:
+// that list only shows Paying Clients, so a linked client who isn't one would
+// silently drop out of the report.
 function runCombinedPointsReportForTripClients(){
   var ids = tripClientIdsFromForm();
   if(!ids.length){ toast('Select at least one client on this trip first','err'); return; }
-  closeAllModals();
-  window._rptActiveTab = 'points';
-  go('reports');
-  ids.forEach(function(cid){
-    var cb = document.querySelector('.rpt-pts-client-cb[value="'+cid+'"]');
-    if(cb) cb.checked = true;
-  });
+  $('modal').innerHTML =
+    '<div class="modal-hdr"><div class="modal-title">Combined Points Report</div><button class="close-btn" id="modal-close">&#x2715;</button></div>'+
+    '<div id="rpt-pts-results"></div>'+
+    '<div class="form-actions form-actions-sticky"><button class="cancel-btn" id="modal-cancel">Close</button>'+
+      '<button class="cancel-btn" id="rpt-pts-export">Export CSV</button>'+
+      '<button class="save-btn" id="rpt-pts-export-pdf">Export PDF</button></div>';
+  $('modal').classList.add('modal-wide');
+  $('overlay').classList.add('open');
+  $('modal-close').addEventListener('click', closeModal);
+  $('modal-cancel').addEventListener('click', closeModal);
+  $('rpt-pts-export').addEventListener('click', exportPointsReport);
+  $('rpt-pts-export-pdf').addEventListener('click', exportPointsReportPdf);
   runPointsReport(ids);
 }
 
