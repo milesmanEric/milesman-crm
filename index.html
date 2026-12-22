@@ -748,6 +748,7 @@ function unlockApp(){
   bootApp();
 }
 function lockApp(){
+  closeAllModals();
   sessionStorage.removeItem(AUTH_SESSION_KEY);
   _dbEncKey = null;
   location.reload();
@@ -17869,9 +17870,7 @@ function openVendorForm(id){
   document.querySelectorAll('.supplier-client-link').forEach(function(el){
     el.addEventListener('click', function(e){
       e.stopPropagation();
-      closeModal();
-      go('clients');
-      setTimeout(function(){openClientForm(el.dataset.id);},100);
+      openClientForm(el.dataset.id);
     });
   });
   document.querySelectorAll('.client-booking-toggle').forEach(function(el){
@@ -17889,7 +17888,6 @@ function openVendorForm(id){
   document.querySelectorAll('.client-booking-trip-row').forEach(function(row){
     row.addEventListener('click', function(e){
       e.stopPropagation();
-      closeModal();
       openTripForm(row.dataset.tripId);
     });
   });
@@ -19880,7 +19878,6 @@ function openDayTripsModal(dateStr, entries){
   $('modal-close').addEventListener('click', closeModal);
   $('modal-close2').addEventListener('click', closeModal);
   $('day-add-trip').addEventListener('click', function(){
-    closeModal();
     openTripForm();
     setTimeout(function(){
       var ddInput = document.getElementById('tdd');
@@ -19889,13 +19886,11 @@ function openDayTripsModal(dateStr, entries){
   });
   document.querySelectorAll('.day-meet-row').forEach(function(row){
     row.addEventListener('click', function(){
-      closeModal();
       openTaskForm(row.dataset.taskId);
     });
   });
   document.querySelectorAll('.day-trip-row').forEach(function(row){
     row.addEventListener('click', function(){
-      closeModal();
       openTripForm(row.dataset.tripId);
     });
   });
@@ -20732,7 +20727,6 @@ function openStatDrilldownModal(title, headers, rows){
     document.querySelectorAll('.stat-drilldown-row').forEach(function(tr, idx){
       tr.addEventListener('click', function(){
         var r = list[idx];
-        closeModal();
         if(r.onClick) r.onClick();
       });
     });
@@ -20805,7 +20799,6 @@ function openInvoiceDetail(invoiceNum){
   $('modal-close2').addEventListener('click', closeModal);
   document.querySelectorAll('.invoice-detail-row').forEach(function(row){
     row.addEventListener('click', function(){
-      closeModal();
       openTripForm(row.dataset.tripId);
     });
   });
@@ -22406,7 +22399,6 @@ function openClientForm(id){
   document.querySelectorAll('.client-task-row').forEach(function(row){
     row.addEventListener('click', function(e){
       if(e.target.closest && e.target.closest('a')) return;
-      closeModal();
       openTaskForm(row.dataset.taskId);
     });
   });
@@ -22415,6 +22407,7 @@ function openClientForm(id){
       // Same save-first reasoning as the + Add Task button below.
       var savedId = saveClient(id);
       if(!savedId) return;
+      openClientForm(savedId);
       openMeetForm(savedId);
     });
   });
@@ -22429,6 +22422,7 @@ function openClientForm(id){
       // fix them rather than silently losing the task-link intent.
       var savedId = saveClient(id);
       if(!savedId) return;
+      openClientForm(savedId);
       openTaskForm(null, savedId);
     });
   });
@@ -22592,7 +22586,6 @@ function openClientForm(id){
   document.querySelectorAll('.client-trip-row').forEach(function(row){
     row.addEventListener('click',function(e){
       if(e.target.closest('.del-client-trip')) return;
-      closeModal();
       openTripForm(row.dataset.tripId);
     });
   });
@@ -22610,9 +22603,7 @@ function openClientForm(id){
   document.querySelectorAll('.sup-link').forEach(function(el){
     el.addEventListener('click',function(e){
       e.stopPropagation();
-      closeModal();
-      go('vendors');
-      setTimeout(function(){openVendorForm(el.dataset.vendorId);},100);
+      openVendorForm(el.dataset.vendorId);
     });
   });
   // Bind timestamp expand clicks - uses event delegation on notes-log
@@ -25253,7 +25244,7 @@ function tripClientIdsFromForm(){
 function runCombinedPointsReportForTripClients(){
   var ids = tripClientIdsFromForm();
   if(!ids.length){ toast('Select at least one client on this trip first','err'); return; }
-  closeModal();
+  closeAllModals();
   window._rptActiveTab = 'points';
   go('reports');
   ids.forEach(function(cid){
@@ -25263,7 +25254,122 @@ function runCombinedPointsReportForTripClients(){
   runPointsReport(ids);
 }
 
-function closeModal(){$('overlay').classList.remove('open');$('modal').classList.remove('modal-wide','modal-xwide');}
+// ── Stacked modals ────────────────────────────────────────────────────────
+// Opening a modal while another is open no longer throws the first one away:
+// its live DOM (typed-but-unsaved values, listeners) is set aside and comes
+// back when the new one closes. Every opener just assigns $('modal').innerHTML,
+// so that assignment is intercepted here rather than at each call site.
+var modalStack = [];
+var modalLive = false; // true while #modal holds a modal the user hasn't closed
+var MODAL_FORMS = {'Edit Client':openClientForm,'Edit Trip':openTripForm,'Edit Supplier':openVendorForm,'Edit Vendor':openBizVendorForm,'Edit Community':openCommunityForm,'Edit Corporate Client':openCorporateClientForm};
+function modalTitleOf(root){ var t=root.querySelector('.modal-title'); return t?t.textContent.trim():''; }
+function modalRecord(id){
+  if(!id) return null;
+  var keys=Object.keys(db);
+  for(var i=0;i<keys.length;i++){
+    if(!Array.isArray(db[keys[i]])) continue;
+    var r=db[keys[i]].find(function(x){return x && x.id===id;});
+    if(r) return r;
+  }
+  return null;
+}
+function noteKey(n){ return String(n.ts||'').trim()+'|'+String(n.text||'').trim(); }
+// What the user has changed in a form since it was drawn, by element id.
+function modalEdits(root){
+  var edits=[];
+  root.querySelectorAll('input[id],select[id],textarea[id]').forEach(function(el){
+    if(el.type==='checkbox'||el.type==='radio'){ if(el.checked!==el.defaultChecked) edits.push({id:el.id,checked:el.checked}); }
+    else if(el.tagName==='SELECT'){
+      var def=Array.from(el.options).find(function(o){return o.defaultSelected;})||el.options[0];
+      if(def && el.value!==def.value) edits.push({id:el.id,value:el.value});
+    }
+    else if(el.type!=='file' && el.value!==el.defaultValue) edits.push({id:el.id,value:el.value});
+  });
+  return edits;
+}
+function setAsideModal(modal){
+  var saveBtn=modal.querySelector('[id^="modal-save"][data-id]');
+  var recId=saveBtn?saveBtn.dataset.id:'';
+  var rec=modalRecord(recId);
+  var frame={title:modalTitleOf(modal), cls:modal.className, scroll:modal.scrollTop, recId:rec?recId:'',
+    notes:rec&&Array.isArray(rec.notesLog)?rec.notesLog.map(noteKey):[], nodes:document.createDocumentFragment()};
+  while(modal.firstChild) frame.nodes.appendChild(modal.firstChild);
+  modalStack.push(frame);
+}
+// Brings a set-aside form up to date with anything saved while it was covered,
+// so that saving it doesn't write the older values back over the newer ones.
+function refreshRestoredModal(frame){
+  var rec=modalRecord(frame.recId);
+  var log=$('notes-log');
+  if(rec && log){
+    (rec.notesLog||[]).filter(function(n){return frame.notes.indexOf(noteKey(n))<0;}).forEach(function(n){
+      var onScreen=Array.from(log.querySelectorAll('.note-txt')).some(function(t){return t.value.trim()===String(n.text||'').trim();});
+      if(onScreen) return;
+      addNoteEntry();
+      var entry=log.lastElementChild;
+      entry.querySelector('.note-ts').textContent=n.ts;
+      entry.querySelector('.note-type-sel').value=n.noteType||'';
+      entry.querySelector('.note-txt').value=n.text||'';
+    });
+  }
+  var balances=document.getElementById('trip-balance-sections');
+  if(balances && $('tc') && !modalEdits(balances).length){
+    balances.innerHTML=tripBalanceSectionsHtml($('tc').value);
+    bindTripBalanceListeners();
+  }
+}
+(function(){
+  var modal=$('modal');
+  var html=Object.getOwnPropertyDescriptor(Element.prototype,'innerHTML');
+  Object.defineProperty(modal,'innerHTML',{
+    configurable:true,
+    get:function(){ return html.get.call(modal); },
+    set:function(value){
+      var next=document.createElement('template');
+      next.innerHTML=value;
+      var title=modalTitleOf(next.content);
+      var carried=null;
+      if(modalLive && modalTitleOf(modal)!==title){
+        // Re-opening a form that's already underneath (e.g. a contact form
+        // returning to its supplier): go back down to it instead of stacking a
+        // second copy, keeping what had been typed there.
+        var at=modalStack.map(function(f){return f.title;}).lastIndexOf(title);
+        if(at>=0){
+          carried=modalEdits(modalStack[at].nodes);
+          modal.className=modalStack[at].cls;
+          modalStack.length=at;
+        } else {
+          setAsideModal(modal);
+          modal.classList.remove('modal-wide','modal-xwide');
+        }
+      }
+      html.set.call(modal,value);
+      modalLive=true;
+      if(carried) carried.forEach(function(e){
+        var el=document.getElementById(e.id);
+        if(!el) return;
+        if('checked' in e) el.checked=e.checked; else el.value=e.value;
+      });
+    }
+  });
+})();
+function closeModal(){
+  var modal=$('modal');
+  while(modalStack.length){
+    var frame=modalStack.pop();
+    if(frame.recId && !modalRecord(frame.recId)) continue; // deleted meanwhile
+    modal.textContent='';
+    modal.appendChild(frame.nodes);
+    modal.className=frame.cls;
+    modal.scrollTop=frame.scroll;
+    refreshRestoredModal(frame);
+    return;
+  }
+  modalLive=false;
+  $('overlay').classList.remove('open');
+  modal.classList.remove('modal-wide','modal-xwide');
+}
+function closeAllModals(){ modalStack.length=0; closeModal(); }
 // Clicking the backdrop outside a modal is intentionally a no-op — an open
 // modal (Edit Client, Edit Task, etc.) can hold unsaved edits, and an
 // accidental click outside it used to discard them silently. Closing now
@@ -28063,8 +28169,8 @@ function openFbCampaignWizard(){
     pages: null
   };
   $('overlay').classList.add('open');
-  $('modal').classList.add('modal-wide');
   renderFbWizard();
+  $('modal').classList.add('modal-wide');
   fbGraph('/'+FB_AD_ACCOUNT+'/promote_pages', {query:{limit:'50'}}).then(function(d){
     window._fbWizard.pages = d.data||[];
     if(window._fbWizard.step===3) renderFbWizard();
@@ -30649,7 +30755,6 @@ function refreshTaskClientLinkDisplay(){
   linkSpan.innerHTML = taskLinkedRecordSpanHtml('tk-client-open-btn','View Client');
   var btn = document.getElementById('tk-client-open-btn');
   if(btn) btn.addEventListener('click', function(){
-    closeModal();
     openClientForm(cid);
   });
 }
@@ -30666,7 +30771,6 @@ function refreshTaskTripLinkDisplay(){
   linkSpan.innerHTML = taskLinkedRecordSpanHtml('tk-trip-open-btn','View Trip');
   var btn = document.getElementById('tk-trip-open-btn');
   if(btn) btn.addEventListener('click', function(){
-    closeModal();
     openTripForm(tid);
   });
 }
@@ -30706,7 +30810,6 @@ function refreshTaskVendorContactLinkDisplay(){
   linkSpan.innerHTML = taskLinkedRecordSpanHtml('tk-vendor-contact-open-btn','View Contact');
   var btn = document.getElementById('tk-vendor-contact-open-btn');
   if(btn) btn.addEventListener('click', function(){
-    closeModal();
     openVendorContactForm(found.vendor.id, found.contact.id);
   });
 }
@@ -30722,7 +30825,6 @@ function refreshTaskBizVendorContactLinkDisplay(){
   linkSpan.innerHTML = taskLinkedRecordSpanHtml('tk-bizvendor-contact-open-btn','View Contact');
   var btn = document.getElementById('tk-bizvendor-contact-open-btn');
   if(btn) btn.addEventListener('click', function(){
-    closeModal();
     openBizVendorContactForm(found.vendor.id, found.contact.id);
   });
 }
@@ -30738,7 +30840,6 @@ function refreshTaskCommunityContactLinkDisplay(){
   linkSpan.innerHTML = taskLinkedRecordSpanHtml('tk-community-contact-open-btn','View Contact');
   var btn = document.getElementById('tk-community-contact-open-btn');
   if(btn) btn.addEventListener('click', function(){
-    closeModal();
     openCommunityContactForm(found.community.id, found.contact.id);
   });
 }
@@ -30752,7 +30853,6 @@ function refreshTaskCorporateClientContactLinkDisplay(){
   linkSpan.innerHTML = taskLinkedRecordSpanHtml('tk-corporate-contact-open-btn','View Contact');
   var btn = document.getElementById('tk-corporate-contact-open-btn');
   if(btn) btn.addEventListener('click', function(){
-    closeModal();
     openCorporateClientContactForm(found.company.id, found.contact.id);
   });
 }
@@ -30928,10 +31028,9 @@ function openTaskNotes(id){
   document.querySelectorAll('.task-link-jump').forEach(function(el){
     el.addEventListener('click', function(){
       var kind = el.dataset.jump, jid = el.dataset.id;
-      closeModal();
-      if(kind==='client'){ go('clients'); setTimeout(function(){openClientForm(jid);},100); }
-      else if(kind==='vendor'){ go('vendors'); setTimeout(function(){openVendorForm(jid);},100); }
-      else if(kind==='trip'){ go('trips'); setTimeout(function(){openTripForm(jid);},100); }
+      if(kind==='client') openClientForm(jid);
+      else if(kind==='vendor') openVendorForm(jid);
+      else if(kind==='trip') openTripForm(jid);
     });
   });
 }

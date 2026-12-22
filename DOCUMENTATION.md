@@ -818,3 +818,6 @@ Entries render **newest first**, so the latest activity is at the top without sc
 - **Capture**: the Google tag on themilesman.com stores the ad click ID in the `_gcl_aw` cookie (`GCL.<time>.<gclid>`). The `/book-a-trip-form/` WordPress page (ID 1503) reads it and appends `&gclid=` to the intake-form iframe `src`; `intake-form.html` copies it into the hidden `Google Click ID` field. The `/contact/` page fills a hidden `gclid` input on its Formspree form the same way.
 - **Storage**: the trip-form and contact-form email importers call `recordClientGclid()`, which saves `client.gclid` and `client.gclidDate` (most recent click only).
 - **Export**: Clients/Trips toolbar → **Google Ads Bookings CSV** (`exportGoogleAdsConversions()`). One row per client with a gclid whose revenue-imported trips (`invoiceNum` set) fall within 90 days after `gclidDate`; value = those trips' `totalValue`, time = first invoice date. Upload in Google Ads → Goals → Conversions → Uploads; conversion action name must be exactly `Booked trip`.
+
+## Stacked pop-up windows
+Opening a pop-up while another is open keeps the first one underneath, including unsaved typing; closing the top one returns to it. This is handled centrally next to `closeModal()` in `index.html` (the `#modal` `innerHTML` setter). Use `closeAllModals()` when leaving for another page.
