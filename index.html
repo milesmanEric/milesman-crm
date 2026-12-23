@@ -13479,9 +13479,20 @@ async function checkForNewRevenueReportEmails(silent){
       '?$select=id,subject,receivedDateTime,hasAttachments'+
       '&$orderby=receivedDateTime desc&$top=50'+
       '&$filter=receivedDateTime+ge+'+encodeURIComponent(lastCheck);
+    // Ask Outlook for report emails only. Fetching all mail and matching the
+    // subject here hit the paging cap (1000 messages, newest first), so a
+    // report a week old was never reached, even by a manual re-check.
+    var subjectFilter = '+and+('+REVENUE_REPORT_EMAIL_SUBJECTS.map(function(s){
+      return "subject+eq+'"+encodeURIComponent(s.replace(/'/g,"''"))+"'";
+    }).join('+or+')+')';
     var fetched;
     try{
-      fetched = await fetchAllGraphMessagePages(token, url, 'Revenue report email check');
+      try{
+        fetched = await fetchAllGraphMessagePages(token, url+subjectFilter, 'Revenue report email check');
+      }catch(filterErr){
+        debugLog(filterErr.message+' — subject filter failed, fetching all mail instead');
+        fetched = await fetchAllGraphMessagePages(token, url, 'Revenue report email check');
+      }
     }catch(e){
       debugLog(e.message);
       return;
