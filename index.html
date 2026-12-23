@@ -10635,7 +10635,7 @@ function extractRevenueRow(getCol, cols){
     // create that Supplier record on the fly instead of silently dropping
     // the link.
     var matchedSupplier = db.vendors.find(function(v){
-      return (v.name||'').toLowerCase().trim()===nameVal.toLowerCase().trim();
+      return supplierKey(v.name)===supplierKey(nameVal);
     });
     if(matchedSupplier){
       supplierId   = matchedSupplier.id;
@@ -10655,8 +10655,7 @@ function extractRevenueRow(getCol, cols){
       var seg = prodParts[pi].trim().toLowerCase();
       if(seg.length<3) continue; // skip too-short segments that risk false matches
       var sup = db.vendors.find(function(v){
-        var vl=(v.name||'').toLowerCase();
-        return vl===seg;
+        return supplierKey(v.name)===supplierKey(seg);
       });
       if(sup){supplierId=sup.id;supplierName=sup.name;break;}
     }
@@ -10678,6 +10677,10 @@ function extractRevenueRow(getCol, cols){
     invoiceNum:invoiceNum
   };
 }
+// Imports compare supplier names ignoring case and spacing, so "Get Your
+// Guide" in a report lands on the "GetYourGuide" record instead of making a
+// second one.
+function supplierKey(name){ return (name||'').toLowerCase().replace(/\s+/g,''); }
 function isPersonName(name){
   if(/,\s*(inc|llc|ltd|co|corp)\.?$/i.test(name||'')) return false;
   return (name||'').indexOf(',')!==-1 || !!matchClientByName(toLastFirst(name||''));
@@ -10861,7 +10864,7 @@ function importRevenueRowForClient(row, cid, seenInBatch){
   // client/trip creation below, so the trip is never left pointing at a
   // supplier name with no actual Supplier record behind it.
   if(row.supplierName && !row.supplierId){
-    var newSupplier=db.vendors.find(function(v){return (v.name||'').toLowerCase().trim()===row.supplierName.toLowerCase().trim();});
+    var newSupplier=db.vendors.find(function(v){return supplierKey(v.name)===supplierKey(row.supplierName);});
     if(!newSupplier){
       newSupplier={id:newId('V',db.vendors),name:row.supplierName,type:'Supplier',category:'',clientIds:[],website:'',notes:'',notesLog:[]};
       db.vendors.push(newSupplier);
@@ -12092,7 +12095,7 @@ function processTripFormRow(getVal, counters, opts){
   // there's no safe exact match.
   function matchVendorByName(n){
     if(!n) return null;
-    return db.vendors.find(function(v){return (v.name||'').toLowerCase().trim()===n.toLowerCase().trim();}) || null;
+    return db.vendors.find(function(v){return supplierKey(v.name)===supplierKey(n);}) || null;
   }
   function linkClientToVendor(vendor){
     if(!vendor) return;
@@ -16615,7 +16618,7 @@ function importVendorsCSV(){
         var added=0, skipped=0, tripsAdded=0;
         Object.keys(vendorMap).forEach(function(key){
           var vm = vendorMap[key];
-          var exists = db.vendors.find(function(v){return(v.name||'').toLowerCase()===key;});
+          var exists = db.vendors.find(function(v){return supplierKey(v.name)===supplierKey(key);});
           var clientIds = [];
           vm.clientNames.forEach(function(cn){
             var matched=matchClient(cn);
