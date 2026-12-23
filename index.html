@@ -20564,7 +20564,7 @@ function renderClients(){
       '<label style="display:flex;align-items:center;gap:6px;font-size:12px;color:#555;white-space:nowrap;cursor:pointer"><input type="checkbox" id="client-hide-sub-only" '+(fHideSubOnly?'checked':'')+' style="width:14px;height:14px;cursor:pointer">Hide subscribers & non-paying clients</label>'+
       '<button id="btn-select-all-clients" style="padding:7px 14px;border-radius:7px;border:1px solid #d1d5db;background:#fff;color:#555;cursor:pointer;font-size:12px;font-family:inherit">Select All</button>'+
       '<button id="btn-delete-checked-clients" style="display:none;padding:7px 14px;border-radius:7px;border:none;background:#dc2626;color:#fff;cursor:pointer;font-size:12px;font-family:inherit">&#128465; Delete Selected</button>'+
-      '<button id="btn-check-terms" style="padding:7px 14px;border-radius:7px;border:1px solid #d1d5db;background:#fff;color:#555;cursor:pointer;font-size:12px;font-family:inherit" title="Look for newly signed Terms and Conditions and tick the Terms box on each matching client">&#9989; Check Signed Terms</button>'+
+      '<button id="btn-check-terms" style="padding:7px 14px;border-radius:7px;border:1px solid #d1d5db;background:#fff;color:#555;cursor:pointer;font-size:12px;font-family:inherit" title="Look for newly signed Terms and Conditions and uploaded credit card forms, and link them on each matching client">&#9989; Check Signed Forms</button>'+
       '<button id="btn-sync-subscribers" style="padding:7px 14px;border-radius:7px;border:1px solid #d1d5db;background:#fff;color:#555;cursor:pointer;font-size:12px;font-family:inherit" title="Compare the Sub column against Mailchimp and Jetpack/WordPress and review any mismatches">&#128260; Sync Subscribers'+(db.jetpackRemovalQueue.length?' <span style="background:#dc2626;color:#fff;border-radius:10px;padding:1px 7px;font-size:11px;margin-left:4px">'+db.jetpackRemovalQueue.length+'</span>':'')+'</button>'+
     '</div>'+
     '<div class="tbl-wrap"><table><thead><tr>'+
@@ -31561,60 +31561,116 @@ async function publishTermsIndex(){
     debugLog('Publishing Terms-signed list failed: '+e.message);
   }finally{ _termsIndexInFlight = false; }
 }
+// Signed forms -> links in the client's Attachments. Every signed Terms PDF and every
+// uploaded credit card authorization (named by vercel-endpoints/cc-auth-upload.js as
+// "CC Auth - Name (client id or email) - timestamp.pdf") gets one link on the matching
+// client. Each file is linked once (c.formFileIds), so a link deleted by hand stays
+// deleted. A file that matches no client is retried on the next check.
+function signedFormLinked(fileId){
+  return db.clients.some(function(c){ return (c.formFileIds||[]).indexOf(fileId) !== -1; });
+}
+function linkSignedForm(c, f, label){
+  if(signedFormLinked(f.id) || !f.webViewLink) return false;
+  c.formFileIds = (c.formFileIds||[]).concat(f.id);
+  const atts = Array.isArray(c.attachments) ? c.attachments : [];
+  // Already added by hand with Browse Google Drive: remember it, don't list it twice.
+  if(!atts.some(function(a){ return String(a.url||'').indexOf(f.id) !== -1; })){
+    c.attachments = atts.concat({name: label, url: f.webViewLink});
+  }
+  return true;
+}
+// Client id first, then email, then name - the last two only when exactly one client fits.
+// clean() mirrors whatever the server did to the values it put in the file.
+function matchSignedFormClient(id, email, name, clean){
+  const norm = function(s){ return clean(s).trim().toLowerCase().replace(/\s+/g,' '); };
+  let c = id ? db.clients.find(function(x){ return clean(x.id) === id; }) : null;
+  [['email', email], ['name', name]].forEach(function(pair){
+    if(c || !norm(pair[1])) return;
+    const hits = db.clients.filter(function(x){ return norm(x[pair[0]]) === norm(pair[1]); });
+    if(hits.length === 1) c = hits[0];
+  });
+  return c || null;
+}
+async function listDriveFiles(token, query){
+  let files = [], page = '';
+  do{
+    const r = await fetch('https://www.googleapis.com/drive/v3/files?q='+encodeURIComponent(query)+'&pageSize=200&orderBy=createdTime&fields='+encodeURIComponent('nextPageToken,files(id,name,createdTime,webViewLink,appProperties)')+(page?'&pageToken='+encodeURIComponent(page):''),{headers:{Authorization:'Bearer '+token}});
+    if(!r.ok) throw new Error('Drive returned '+r.status);
+    const d = await r.json();
+    files = files.concat(d.files || []);
+    page = d.nextPageToken || '';
+  }while(page);
+  return files;
+}
+// An open client form saves its own copy of the box and the attachments, which would
+// overwrite anything applied underneath it.
+function clientFormIsOpen(){
+  const el = document.getElementById('client-attachments-list');
+  return !!(el && el.offsetParent !== null);
+}
 let _termsSyncInFlight = false;
 let _termsSyncLast = 0;
 async function syncSignedTerms(manual){
   if(_termsSyncInFlight) return;
   const token = await getDriveTokenSilent();
   if(!token){
-    if(manual) toast('Connect Google Drive first (Backup / Restore) so signed Terms and Conditions can be checked','err');
+    if(manual) toast('Connect Google Drive first (Backup / Restore) so signed forms can be checked','err');
     return;
   }
   _termsSyncInFlight = true;
   _termsSyncLast = Date.now();
   try{
-    const q = encodeURIComponent("appProperties has { key='mmType' and value='terms' } and trashed=false");
-    const r = await fetch('https://www.googleapis.com/drive/v3/files?q='+q+'&pageSize=200&orderBy=createdTime&fields=files(id,name,createdTime,webViewLink,appProperties)',{headers:{Authorization:'Bearer '+token}});
-    if(!r.ok) throw new Error('Drive returned '+r.status);
-    const files = (await r.json()).files || [];
-    const norm = function(s){ return String(s||'').trim().toLowerCase().replace(/\s+/g,' '); };
-    let matched = 0; const unmatched = [];
-    files.forEach(function(f){
+    const terms = await listDriveFiles(token, "appProperties has { key='mmType' and value='terms' } and trashed=false");
+    const auths = await listDriveFiles(token, "name contains 'CC Auth - ' and mimeType='application/pdf' and trashed=false");
+    if(clientFormIsOpen()){
+      _termsSyncLast = 0;
+      if(manual) toast('Close the client form first, then check again','err');
+      return;
+    }
+    const asIs = function(s){ return String(s||''); };
+    // Same stripping as sanitizeForFilename() in cc-auth-upload.js.
+    const asFilename = function(s){ return String(s||'').trim().replace(/[^\w \-().]/g,'').slice(0,80); };
+    let ticked = 0, linked = 0; const unmatched = [];
+    terms.forEach(function(f){
       const ap = f.appProperties || {};
-      if(db.clients.some(function(c){ return c.termsFileId === f.id; })) return;
-      let c = ap.clientId ? db.clients.find(function(x){ return x.id === ap.clientId; }) : null;
-      if(!c && ap.email){
-        const byEmail = db.clients.filter(function(x){ return norm(x.email) === norm(ap.email); });
-        if(byEmail.length === 1) c = byEmail[0];
+      const applied = db.clients.find(function(c){ return c.termsFileId === f.id; });
+      const c = applied || matchSignedFormClient(ap.clientId, ap.email, ap.name, asIs);
+      if(!c){ unmatched.push('Terms: '+(ap.name||f.name)+(ap.email?' ('+ap.email+')':'')); return; }
+      if(!applied){
+        // Files arrive oldest first, so the newest signature for a client ends up recorded.
+        c.termsSigned = true;
+        c.termsSignedAt = f.createdTime || '';
+        c.termsVersion = ap.version || '';
+        c.termsFileId = f.id;
+        c.termsFileUrl = f.webViewLink || '';
+        ticked++;
       }
-      if(!c && ap.name){
-        const byName = db.clients.filter(function(x){ return norm(x.name) === norm(ap.name); });
-        if(byName.length === 1) c = byName[0];
-      }
-      if(!c){ unmatched.push((ap.name||f.name)+(ap.email?' ('+ap.email+')':'')); return; }
-      // Files arrive oldest first, so the newest signature for a client ends up recorded.
-      c.termsSigned = true;
-      c.termsSignedAt = f.createdTime || '';
-      c.termsVersion = ap.version || '';
-      c.termsFileId = f.id;
-      c.termsFileUrl = f.webViewLink || '';
-      matched++;
+      const version = String(ap.version||'').replace(/[^\w.\- ]/g,'');
+      if(linkSignedForm(c, f, 'Terms and Conditions signed '+String(f.createdTime||'').slice(0,10)+(version?' (version '+version+')':''))) linked++;
     });
-    if(matched){
+    auths.forEach(function(f){
+      const m = /^CC Auth - (.*) \(([^()]*)\) - (\d{4}-\d{2}-\d{2})T[\d-]+Z\.pdf$/.exec(f.name||'');
+      if(!m || signedFormLinked(f.id)) return;
+      // The bracket holds the client id (personal link) or the email typed on the general link.
+      const c = matchSignedFormClient(m[2]==='no-id' ? '' : m[2], m[2], m[1], asFilename);
+      if(!c){ unmatched.push('Credit card form: '+m[1]+' ('+m[3]+')'); return; }
+      if(linkSignedForm(c, f, 'Credit card authorization '+m[3])) linked++;
+    });
+    if(ticked || linked){
       saveDB();
-      debugLog('Signed Terms and Conditions applied to '+matched+' client record(s)');
-      toast(matched+' signed Terms and Conditions recorded on client records','ok');
+      debugLog('Signed forms: '+ticked+' Terms box(es) ticked, '+linked+' link(s) added');
+      toast([ticked?ticked+' signed Terms and Conditions recorded':'', linked?linked+' signed form link(s) added to client records':''].filter(Boolean).join(', '),'ok');
       if(document.getElementById('btn-check-terms')) renderClients();
     }else if(manual){
-      toast(unmatched.length ? 'No new matches' : 'No new signed Terms and Conditions','ok');
+      toast('No new signed forms','ok');
     }
     if(manual && unmatched.length){
-      toast(unmatched.length+' signed but not matched to a client: '+unmatched.join('; ')+'. Open that client and tick the box.','err');
+      toast(unmatched.length+' not matched to a client: '+unmatched.join('; ')+'. Open that client and link the file with Browse Google Drive.','err');
     }
     await publishTermsIndex();
   }catch(e){
-    debugLog('Signed Terms check failed: '+e.message);
-    if(manual) toast('Could not check signed Terms and Conditions: '+e.message,'err');
+    debugLog('Signed forms check failed: '+e.message);
+    if(manual) toast('Could not check signed forms: '+e.message,'err');
   }finally{ _termsSyncInFlight = false; }
 }
 // Once shortly after the app loads, then whenever the tab comes back into view
