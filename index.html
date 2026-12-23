@@ -31586,7 +31586,9 @@ function matchSignedFormClient(id, email, name, clean){
   let c = id ? db.clients.find(function(x){ return clean(x.id) === id; }) : null;
   [['email', email], ['name', name]].forEach(function(pair){
     if(c || !norm(pair[1])) return;
-    const hits = db.clients.filter(function(x){ return norm(x[pair[0]]) === norm(pair[1]); });
+    // Clients are stored "Last, First"; signers type "First Last".
+    const value = pair[0]==='name' ? function(v){ return norm(String(v||'').replace(/^([^,]+),\s*(.+)$/,'$2 $1')); } : norm;
+    const hits = db.clients.filter(function(x){ return value(x[pair[0]]) === value(pair[1]); });
     if(hits.length === 1) c = hits[0];
   });
   return c || null;
