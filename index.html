@@ -1661,7 +1661,11 @@ const DEFAULT_BOOKMARKS = [
   {name:'Seats.aero', url:'https://seats.aero', category:'Award Tools', audience:'Travel Agent', notes:'award flight availability search across multiple loyalty programs'},
   {name:'ExpertFlyer', url:'https://www.expertflyer.com', category:'Award Tools', audience:'Travel Agent', notes:'award/fare availability lookup + seat alerts'},
   {name:'Point.me', url:'https://www.point.me', category:'Award Tools', audience:'Travel Agent', notes:'award search + redemption valuation'},
-  {name:'AwardWallet', url:'https://www.awardwallet.com', category:'Award Tools', audience:'Travel Agent', notes:'tracks client mileage/points balances across programs'}
+  {name:'AwardWallet', url:'https://www.awardwallet.com', category:'Award Tools', audience:'Travel Agent', notes:'tracks client mileage/points balances across programs'},
+  // Industry organizations — travel advisor only
+  {name:'ASTA', url:'https://www.asta.org', category:'Organizations', audience:'Travel Agent', notes:'American Society of Travel Advisors'},
+  {name:'CLIA', url:'https://cruising.org', category:'Organizations', audience:'Travel Agent', notes:'Cruise Lines International Association'},
+  {name:'IATAN', url:'https://www.iatan.org', category:'Organizations', audience:'Travel Agent', notes:'International Airlines Travel Agent Network'}
 ];
 
 let db = {clients:[],trips:[],vendors:[],bizVendors:[],communities:[],corporateClients:[],planner:[],bookmarks:[],savedReports:[],groups:[],marketingPlan:[],pendingImportMatches:[],discardedImportSigs:[],pendingTravelerMatches:[],auditionTrips:[],jetpackRemovalQueue:[],payments:[],surveyResponses:[],reportTotals:{},autoTaskMarkers:{}};
@@ -3156,6 +3160,22 @@ async function loadDB(){
       if(travelInsuranceBookmarksAdded>0){
         saveDB();
         console.log('[CRM] Added '+travelInsuranceBookmarksAdded+' Travel Insurance starter bookmark(s)');
+      }
+    }
+    // One-time add: the "Organizations" starter bookmarks (ASTA, CLIA, IATAN) —
+    // same backfill pattern as Travel Insurance above.
+    if(!localStorage.getItem('mm_organizations_bookmarks_added') && db.bookmarks.length){
+      var organizationsBookmarksAdded=0;
+      DEFAULT_BOOKMARKS.filter(function(b){ return b.category==='Organizations'; }).forEach(function(b){
+        var exists = db.bookmarks.some(function(x){ return x.name===b.name && x.category===b.category && (x.audience||'Consumer')===(b.audience||'Consumer'); });
+        if(exists) return;
+        db.bookmarks.push(Object.assign({id:newId('BM', db.bookmarks), notes:''}, b));
+        organizationsBookmarksAdded++;
+      });
+      localStorage.setItem('mm_organizations_bookmarks_added','1');
+      if(organizationsBookmarksAdded>0){
+        saveDB();
+        console.log('[CRM] Added '+organizationsBookmarksAdded+' Organizations starter bookmark(s)');
       }
     }
     // One-time rename: the "Ad" Referred By option was renamed to

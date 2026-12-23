@@ -135,6 +135,8 @@ Each category heading is collapsed by default and shows a live count (e.g. "AIRL
 
 **`category:'Car Service'`** (between Car Rental and Tour/Activity in `BOOKMARK_CATEGORIES`) and **`category:'Payments'`** (between Award Tools and Other) were added as empty categories — no `DEFAULT_BOOKMARKS` entries — so they only surface in a section once the user files a bookmark under them (Car Service is meant for both Consumer and Travel Agent — private car / chauffeur / airport-transfer services, the bookmark counterpart to the trip form's "Transfers / Car Service"; Payments is meant for Travel Agent — client card/ACH collectors and supplier virtual-card tools). There's no mechanism to pin a category to one audience; like Award Tools they live in the shared Consumer/Travel-Agent list and just get filed under the intended audience.
 
+**`category:'Organizations'`, `audience:'Travel Agent'`** is industry-body links — ASTA, CLIA, IATAN — in `DEFAULT_BOOKMARKS`, backfilled once per device into existing bookmark lists (`mm_organizations_bookmarks_added`).
+
 **`category:'Award Tools'`, `audience:'Travel Agent'`** is award-booking-tool links — Seats.aero, ExpertFlyer, Point.me, AwardWallet. No consumer equivalent for any of them; they're advisor-only tools for searching award availability and tracking client mileage balances across programs. (This category was originally added as the generic `'Tool'`, already present in `BOOKMARK_CATEGORIES` from the start but with no entries until these four were added — renamed to `'Award Tools'` shortly after, since that's the only thing it actually ended up holding.)
 
 ---
