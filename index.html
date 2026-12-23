@@ -2614,6 +2614,7 @@ var _dbSaveChain = Promise.resolve();
 // write to localStorage, leaving the OLD ciphertext in place for the
 // reload to read back.
 var _dbSavesInFlight = 0;
+var _dbSaveQueued = false; // a write is waiting that hasn't serialized db yet
 // Set by loadDB() when localStorage held real (non-empty) data that
 // couldn't be decrypted with the current key — wrong password derivation,
 // a corrupted blob, whatever the cause. Left true, the very next saveDB()
@@ -2772,12 +2773,13 @@ function saveDB(){
   try{ scheduleMarketingCalendarPublish(); }catch(e){}
   try{
     normalizePhones(db);
-    var json = JSON.stringify(db);
-    if(!window._loggedDbSize){
-      window._loggedDbSize = true;
-      debugLog('Database size this session: '+(json.length/1048576).toFixed(2)+' MB of JSON ('+db.clients.length+' clients, '+db.trips.length+' trips)');
-    }
     recordGoodDbCounts();
+    // A burst of saveDB() calls in one go (load-time migrations, the periodic
+    // checks) used to rewrite the whole database once per call, freezing the
+    // page. A write that hasn't serialized yet will pick up these changes
+    // too, so just hand back its promise.
+    if(_dbSaveQueued) return _dbSaveChain;
+    _dbSaveQueued = true;
     _dbSavesInFlight++;
     var savingLbl=document.getElementById('sync-lbl');
     if(savingLbl && !_driveBackupStale){ savingLbl.innerHTML='&#9679; Saving...'; savingLbl.style.color=''; }
@@ -2796,6 +2798,12 @@ function saveDB(){
     // difference, and a failure is loud (Debug Log + toast + a persistent
     // "Save failed" status) instead of a console.error nobody sees.
     _dbSaveChain = _dbSaveChain.then(function(){
+      _dbSaveQueued = false;
+      var json = JSON.stringify(db);
+      if(!window._loggedDbSize){
+        window._loggedDbSize = true;
+        debugLog('Database size this session: '+(json.length/1048576).toFixed(2)+' MB of JSON ('+db.clients.length+' clients, '+db.trips.length+' trips)');
+      }
       return encryptDbJson(json);
     }).then(function(encoded){
       try{
@@ -2989,7 +2997,9 @@ async function loadDB(){
     db.trips.forEach(function(t){
       if(!t.invoiceNum || (t.status!=='Completed' && t.status!=='Confirmed')) return;
       var t0 = today();
-      var correctStatus = t.departDate>t0 ? 'Upcoming' : (t.departDate===t0 ? 'In Progress' : 'Completed');
+      // Same end-date rule as autoUpdateTripStatusesByDate(), or a trip that's
+      // mid-travel gets flipped to Completed here and back again every load.
+      var correctStatus = t.departDate>t0 ? 'Upcoming' : ((t.returnDate||t.departDate)>=t0 ? 'In Progress' : 'Completed');
       if(t.status!==correctStatus){
         t.status = correctStatus;
         importedStatusMigrated++;
