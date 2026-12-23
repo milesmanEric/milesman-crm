@@ -10624,7 +10624,10 @@ function extractRevenueRow(getCol, cols){
   var supplierName = '';
   var product      = classVal;
 
-  if(!namesMatch){
+  // With no Class, Name is the client. A person ("Last, First", or someone
+  // already on file) must not also be recorded as the supplier. A company
+  // name with no Class keeps its supplier link as before.
+  if(!namesMatch && !(!classNormalized && isPersonName(nameVal))){
     // Try to match nameVal against a known supplier first (most common case:
     // Name = supplier being paid, Class = the client the cost is for). If
     // nothing matches, Name is still presumed to be the supplier — leave
@@ -10674,6 +10677,15 @@ function extractRevenueRow(getCol, cols){
     item:classVal,
     invoiceNum:invoiceNum
   };
+}
+function isPersonName(name){
+  if(/,\s*(inc|llc|ltd|co|corp)\.?$/i.test(name||'')) return false;
+  return (name||'').indexOf(',')!==-1 || !!matchClientByName(toLastFirst(name||''));
+}
+// A trip or queued row whose supplier is just the client's own name — how
+// rows with no Class were recorded before isPersonName() was checked.
+function isSelfSupplier(supplierName, name){
+  return !!supplierName && toLastFirst(supplierName).toLowerCase()===(name||'').toLowerCase() && isPersonName(name);
 }
 // Shared tail: given fully-built revenue rows, fuzzy-matches each row's
 // client name against existing clients and kicks off the unmatched-client
@@ -10841,6 +10853,8 @@ function showImportMatchModal(name){
 function importRevenueRowForClient(row, cid, seenInBatch){
   seenInBatch = seenInBatch || {};
   var supplierCreated = false;
+  // Rows queued before the fix above still carry the client as supplier
+  if(isSelfSupplier(row.supplierName, row.name)){ row.supplierName=''; row.supplierId=''; }
   // Create the Supplier first if this row named one that doesn't exist yet
   // (extractRevenueRow() already decided Name is the supplier, but only
   // sets supplierId when an existing record matched it) — before any
@@ -10872,7 +10886,7 @@ function importRevenueRowForClient(row, cid, seenInBatch){
       return t.clientId===cid && t.invoiceNum===row.invoiceNum && t.cashPaid===row.amt;
     }
     return t.clientId===cid &&
-           t.supplierId===(row.supplierId||'') &&
+           (t.supplierId===(row.supplierId||'') || (!row.supplierId && isSelfSupplier(t.supplierName, row.name))) &&
            t.cashPaid===row.amt &&
            (t.departDate||'').slice(0,10)===(row.date?row.date.slice(0,10):today());
   }).length;
@@ -10994,7 +11008,7 @@ function importRevenueRowForClient(row, cid, seenInBatch){
 }
 // Identity of an unmatched revenue row — what the Pending Import Matches queue
 // and the discarded-row memory (db.discardedImportSigs) both compare on.
-function pimSig(r,nm){ return [nm, r.invoiceNum||'', r.amt, r.supplierName||'', (r.date||'').slice(0,10), r.memo||''].join('|'); }
+function pimSig(r,nm){ return [nm, r.invoiceNum||'', r.amt, isSelfSupplier(r.supplierName,nm)?'':(r.supplierName||''), (r.date||'').slice(0,10), r.memo||''].join('|'); }
 function finalizeImport(){
   const state=window._importState;
   let imported=0,skipped=0,totalRev=0,relinked=0,suppliersCreated=0,pendingSaved=0;
@@ -11036,7 +11050,9 @@ function finalizeImport(){
       // alone can't remember that, so the same line kept coming back every
       // time a report containing it was imported again.
       var thisSig = pimSig(row, row.name);
-      if(discardedSigs.has(thisSig)){
+      // Rows discarded before the self-supplier fix were remembered with the name as supplier
+      var oldSig = [row.name, row.invoiceNum||'', row.amt, row.name, (row.date||'').slice(0,10), row.memo||''].join('|');
+      if(discardedSigs.has(thisSig) || (!row.supplierName && discardedSigs.has(oldSig))){
         debugLog('Revenue: no client match for '+row.name+' — identical row was discarded from Pending Import Matches earlier, not queued again');
         skipped++;
         return;
