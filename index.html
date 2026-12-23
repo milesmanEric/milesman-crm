@@ -11002,6 +11002,11 @@ function finalizeImport(){
   if(!Array.isArray(db.discardedImportSigs)) db.discardedImportSigs=[];
   var discardedSigs=new Set(db.discardedImportSigs);
   var recordedSeen={}; // per invoice#|amount: unmatched rows seen so far this batch
+  // A report can carry the same line several times (4 tickets billed as 4
+  // identical rows). The queue holds one entry per distinct line, so it has to
+  // remember how many copies there were.
+  var sigTotals={};
+  state.rows.forEach(function(r){ var k=pimSig(r,r.name); sigTotals[k]=(sigTotals[k]||0)+1; });
   state.rows.forEach(function(row){
     // Find client by name — check resolution from the match modal first,
     // then fall back to the same truncation-tolerant matcher
@@ -11053,14 +11058,16 @@ function finalizeImport(){
           return;
         }
       }
-      var alreadyQueued = db.pendingImportMatches.some(function(pm){ return pm.row && pimSig(pm.row, pm.name)===thisSig; });
-      if(alreadyQueued){
+      var queued = db.pendingImportMatches.find(function(pm){ return pm.row && pimSig(pm.row, pm.name)===thisSig; });
+      if(queued){
+        // Highest count seen in any one report, so a re-sent copy adds nothing
+        queued.count = Math.max(queued.count||1, sigTotals[thisSig]);
         debugLog('Revenue: no client match for '+row.name+' — identical row already in Pending Import Matches, not queued again');
         skipped++;
         return;
       }
       debugLog('Revenue: no client match for '+row.name+' — saved to Pending Import Matches');
-      db.pendingImportMatches.push({id:newId('PIM', db.pendingImportMatches), name:row.name, row:row, createdAt:tsNow()});
+      db.pendingImportMatches.push({id:newId('PIM', db.pendingImportMatches), name:row.name, row:row, count:sigTotals[thisSig], createdAt:tsNow()});
       pendingSaved++;
       skipped++;
       return;
@@ -11106,7 +11113,7 @@ function openPendingImportMatchesModal(){
     '<div class="fg">'+
       (pending.length ? pending.map(function(pm){
         var row = pm.row||{};
-        var details = [row.date?fmtDate(row.date):'', row.amt?('$'+money(row.amt)):'', row.memo||row.product||''].filter(Boolean).join(' — ');
+        var details = [row.date?fmtDate(row.date):'', row.amt?('$'+money(row.amt)+(pm.count>1?' \u00d7 '+pm.count:'')):'', row.memo||row.product||''].filter(Boolean).join(' — ');
         return '<div class="field full" style="border:1px solid #e5e7eb;border-radius:8px;padding:12px;margin-bottom:10px;background:#fafafa">'+
           '<div style="font-weight:600;color:#111;margin-bottom:4px">'+escHtml(pm.name)+'</div>'+
           (details?'<div style="font-size:12px;color:#666;margin-bottom:10px">'+escHtml(details)+'</div>':'')+
@@ -11170,11 +11177,21 @@ function resolvePendingImportMatch(id, cid, skipSnapshot){
   var pm = db.pendingImportMatches.find(function(x){return x.id===id;});
   if(!pm) return;
   if(!skipSnapshot) snapshot('Resolve pending import match');
-  var result = importRevenueRowForClient(pm.row, cid, {});
+  // One shared seenInBatch across the copies, so identical lines all import
+  // and any already on the client's record are not doubled.
+  var seen={}, result={outcome:'duplicate'}, count=0, total=0, relinkedAny=false, supplierCreated=false;
+  for(var i=0;i<(pm.count||1);i++){
+    var r = importRevenueRowForClient(pm.row, cid, seen);
+    if(r.outcome==='no-client'){ result=r; break; }
+    if(r.outcome==='imported'){ count++; total+=r.amt; supplierCreated=supplierCreated||r.supplierCreated; }
+    if(r.outcome==='relinked') relinkedAny=true;
+  }
+  if(count) result={outcome:'imported', amt:total, supplierCreated:supplierCreated};
+  else if(relinkedAny) result={outcome:'relinked'};
   db.pendingImportMatches = db.pendingImportMatches.filter(function(x){return x.id!==id;});
   saveDB();
   if(result.outcome==='imported'){
-    toast('Imported $'+money(result.amt)+' for '+pm.name+(result.supplierCreated?' (created new supplier)':''),'ok');
+    toast('Imported '+(count>1?count+' rows, ':'')+'$'+money(result.amt)+' for '+pm.name+(result.supplierCreated?' (created new supplier)':''),'ok');
   } else if(result.outcome==='relinked'){
     toast('Matched to an existing trip — backfilled missing info','ok');
   } else if(result.outcome==='duplicate'){
