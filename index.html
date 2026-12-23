@@ -31234,6 +31234,14 @@ function bindClick(id, handler){
         var isOpen = menu.style.display !== 'none';
         menu.style.display = isOpen ? 'none' : 'block';
         btn.classList.toggle('open', !isOpen);
+        // These menus sit at the bottom of the sidebar, so an opened one can
+        // land entirely below the fold and look like nothing happened. Scroll
+        // it into view, but never so far that its own button leaves the top.
+        if(!isOpen && sidebarEl){
+          var box = sidebarEl.getBoundingClientRect();
+          var hidden = menu.getBoundingClientRect().bottom - box.bottom;
+          if(hidden > 0) sidebarEl.scrollTop += Math.min(hidden, btn.getBoundingClientRect().top - box.top);
+        }
       });
     }catch(e){ debugLog('menu-toggle-btn bind failed: '+e.message); }
   });
