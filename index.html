@@ -12155,7 +12155,8 @@ function processTripFormRow(getVal, counters, opts){
       // here are the normal, already-handled "nothing requested" shape
       // (bookedTripDetailsHtml() shows one blank entry row either way), not
       // a special case.
-      booked: {hotel: hotelBookedEntries, themePark: themeParkBookedEntries, tours: tourBookedEntries, totalBudget: parseFloat((totalBudget||'').replace(/[^0-9.]/g,''))||0}
+      booked: {hotel: hotelBookedEntries, themePark: themeParkBookedEntries, tours: tourBookedEntries, totalBudget: parseFloat((totalBudget||'').replace(/[^0-9.]/g,''))||0},
+      sourceEmailId: opts.sourceEmailId||''
     });
     counters.tripsCreated++;
   }
@@ -12178,7 +12179,8 @@ function processTripFormRow(getVal, counters, opts){
       dueDate:today(), done:false, clientId:client.id, tripId:newTripId,
       completionNoteType:'General',
       desc: tripLines.join('\n'),
-      createdAt: today()
+      createdAt: today(),
+      sourceEmailId: opts.sourceEmailId||''
     });
     counters.tasksCreated++;
   }
@@ -12466,7 +12468,7 @@ function auditionDateToIso(s){
   if(mi<0) return '';
   return m[3]+'-'+String(mi+1).padStart(2,'0')+'-'+String(parseInt(m[2],10)).padStart(2,'0');
 }
-function processAuditionFormRow(row, counters){
+function processAuditionFormRow(row, counters, msgId){
   var student = (row['Student Name']||'').trim();
   var parent = (row['Parent/Guardian Name']||'').trim();
   var contactName = parent || student;
@@ -12527,7 +12529,8 @@ function processAuditionFormRow(row, counters){
         pointsAddon: !!(row['Points and Miles Add-on']||'').trim(),
         supplierId: '', supplierName: '', bookingRef: '', invoiceDate: '', revenue: 0,
         notes: '', auditions: auditions, booked: {},
-        createdAt: today()
+        createdAt: today(),
+        sourceEmailId: msgId||''
       };
       db.auditionTrips.push(at);
       counters.auditionTripsCreated = (counters.auditionTripsCreated||0) + 1;
@@ -12557,7 +12560,8 @@ function processAuditionFormRow(row, counters){
         dueDate:today(), done:false, clientId:res.client.id, tripId:'', auditionTripId:at.id,
         completionNoteType:'General',
         desc: lines.join('\n'),
-        createdAt: today()
+        createdAt: today(),
+        sourceEmailId: msgId||''
       });
       counters.tasksCreated++;
     }
@@ -12565,13 +12569,21 @@ function processAuditionFormRow(row, counters){
 }
 // Routes one Book a Trip / audition-travel notification (already flattened
 // to plain text) to the right parser + importer.
-function importTripFormEmailText(flatText, counters){
+function importTripFormEmailText(flatText, counters, msgId){
   if(isAuditionFormEmailText(flatText)){
-    processAuditionFormRow(parseAuditionFormEmailText(flatText), counters);
+    processAuditionFormRow(parseAuditionFormEmailText(flatText), counters, msgId);
   } else {
     var row = parseTripFormEmailText(flatText);
-    processTripFormRow(function(name){ return row[name]||''; }, counters);
+    processTripFormRow(function(name){ return row[name]||''; }, counters, {sourceEmailId: msgId});
   }
+}
+// True if the database already holds a record made from this email. Unlike
+// the processed-ids list (this browser's localStorage), it travels with the data.
+function tripFormEmailAlreadyImported(msgId){
+  if(!msgId) return false;
+  return [db.trips, db.auditionTrips, db.planner].some(function(list){
+    return (list||[]).some(function(r){ return r.sourceEmailId===msgId; });
+  });
 }
 // ── Post-Trip Survey responses ──────────────────────────────────────────
 // post-trip-survey.html posts to the exact SAME submit-form.com endpoint
@@ -12805,7 +12817,17 @@ function nextPollWatermark(fetched, checkedAt){
 // import. silent=true (used by the timer and the on-load check) never
 // triggers an Outlook login redirect — it just skips quietly until the
 // user has connected via the Debug Panel's "Sync Outlook Emails" button.
+// Only one trip form check may run at a time. The list of already-imported ids
+// is read before the Outlook fetch, so a second run starting during that wait
+// (5s load timer, 5-minute timer, Sync Outlook Emails) saw the same email as
+// new and created a second trip and Planner task from it.
+var _tripFormCheckInFlight = false;
 async function checkForNewTripFormEmails(silent){
+  if(_tripFormCheckInFlight){
+    debugLog('Trip form email check: skipped — a check is already running');
+    return;
+  }
+  _tripFormCheckInFlight = true;
   try{
     var token = await getValidMsToken(false);
     if(!token){
@@ -12868,8 +12890,11 @@ async function checkForNewTripFormEmails(silent){
       // instead of being misread as a bogus trip request.
       if(POST_TRIP_SURVEY_MARKER_RE.test(flatText)){
         processPostTripSurveyRow(parsePostTripSurveyEmailText(flatText), counters, msg.id);
+      } else if(tripFormEmailAlreadyImported(msg.id)){
+        debugLog('Trip form email check: skipped — a trip or task from this email already exists (id='+msg.id+')');
+        counters.skipped++;
       } else {
-        importTripFormEmailText(flatText, counters);
+        importTripFormEmailText(flatText, counters, msg.id);
       }
       processedIds.push(msg.id);
     });
@@ -12883,6 +12908,8 @@ async function checkForNewTripFormEmails(silent){
     }
   }catch(e){
     debugLog('Trip form email check failed: '+e.message);
+  }finally{
+    _tripFormCheckInFlight = false;
   }
 }
 
@@ -12958,7 +12985,7 @@ async function openReimportTripFormEmailsModal(){
     var counters = {added:0, enriched:0, tasksCreated:0, tripsCreated:0, skipped:0};
     var ids = JSON.parse(localStorage.getItem('mm_tripform_processed_ids')||'[]');
     picked.forEach(function(it){
-      try{ importTripFormEmailText(stripHtml(it.msg.body && it.msg.body.content || ''), counters); }
+      try{ importTripFormEmailText(stripHtml(it.msg.body && it.msg.body.content || ''), counters, it.msg.id); }
       catch(e){ debugLog('Re-import trip form email failed for "'+it.name+'": '+e.message); counters.skipped++; return; }
       if(ids.indexOf(it.msg.id)===-1) ids.push(it.msg.id);
     });
