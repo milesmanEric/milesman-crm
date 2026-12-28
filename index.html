@@ -2273,6 +2273,11 @@ function getFirstName(name){
   var parts = name.trim().split(/\s+/);
   return parts[0];
 }
+// First name alone, for email greetings: getFirstName() keeps middle names
+// ("Smith, John Michael" -> "John Michael").
+function getGreetingName(name){
+  return (getFirstName(name)||'').split(/\s+/)[0]||'';
+}
 // QuickBooks' "Sales by Customer Detail" PDF export truncates the Class
 // column to its fixed print width and appends "..." when a name doesn't
 // fit (e.g. "Bakhash" -> "Bak...", or a long first name can even swallow
@@ -15810,7 +15815,8 @@ async function exportReportPdf(){
 
 // ── Email Templates ───────────────────────────────────────────────────────
 // To add a template: add an object to TEMPLATES with name, description, and body.
-// Use {{firstName}}, {{fullName}}, {{email}} as placeholders.
+// Use {{firstName}}, {{givenName}} (first name without middle names),
+// {{fullName}}, {{email}} as placeholders.
 var TEMPLATES = [
   {
     id:'welcome',
@@ -15835,7 +15841,7 @@ var TEMPLATES = [
     name:'Thank You & Referral',
     description:'Thank a client after booking and share the referral program',
     subject:'Thank You for Booking with Miles Man!',
-    body:"Hi {{firstName}},\n\nThank you so much for booking your upcoming trip with Miles Man! It's clients like you that make this job so rewarding, and I can't wait to help you make the most of your travels.\n\nIf you wouldn\u2019t mind, would you please leave me a Google Review?  Thanks!\nhttps://g.page/r/CaoqHK-ISXyREAE/review\n\nWhile I have you, I wanted to share a little bonus: the Miles Man referral program! Here's how it works:\n\nRefer a friend, family member, or coworker to Miles Man. When they mention your name and book a trip with Miles Man, you'll receive $100 off your next booking. There's no limit to how many times you can earn this bonus, so feel free to spread the word as often as you'd like!\n\nIf you know anyone who could use some help planning their next getaway, send them my way \u2014 themilesman.com or (908) 419-7700.\n\nThanks again for trusting me with your travel plans.\n\nBest,\nEric"
+    body:"Hi {{givenName}},\n\nThank you so much for booking your upcoming trip with Miles Man! It's clients like you that make this job so rewarding, and I can't wait to help you make the most of your travels.\n\nIf you wouldn\u2019t mind, would you please leave me a Google Review?  Thanks!\nhttps://g.page/r/CaoqHK-ISXyREAE/review\n\nWhile I have you, I wanted to share a little bonus: the Miles Man referral program! Here's how it works:\n\nRefer a friend, family member, or coworker to Miles Man. When they mention your name and book a trip with Miles Man, you'll receive $100 off your next booking. There's no limit to how many times you can earn this bonus, so feel free to spread the word as often as you'd like!\n\nIf you know anyone who could use some help planning their next getaway, send them my way \u2014 themilesman.com or (908) 419-7700.\n\nThanks again for trusting me with your travel plans.\n\nBest,\nEric"
   },
   {
     id:'birthday',
@@ -16029,6 +16035,7 @@ function fillTemplate(body, clients, referredClients){
     '&email='+encodeURIComponent(clients[0]?clients[0].email||'':'');
   return body
     .replace(/{{firstName}}/g, firstNames)
+    .replace(/{{givenName}}/g, joinNames(clients.map(function(c){return getGreetingName(c.name)||c.name||'';})))
     .replace(/{{fullName}}/g, fullNames)
     .replace(/{{email}}/g, clients[0]?clients[0].email||'':'')
     .replace(/{{referredName}}/g, referredNames)
@@ -16194,7 +16201,7 @@ function referralCertificateHtml(recipientName, certNumber){
 // addReferralCreditEntries), then sign-off.
 function referralCreditEmailBodyHtml(referrers, referredClients, certNumber){
   var hf="font-family:'Times New Roman',Times,serif; ";
-  var firstNames = joinNames(referrers.map(function(c){return getFirstName(c.name)||c.name||'';}));
+  var firstNames = joinNames(referrers.map(function(c){return getGreetingName(c.name)||c.name||'';}));
   var referredNames = joinNames(referredClients.map(function(c){return toFirstLastNoMiddle(c.name)||c.name||'';}));
   var allReferrerNames = joinNames(referrers.map(function(c){return toFirstLast(c.name)||c.name||'';}));
   var certsHtml = referralCertificateHtml(allReferrerNames, certNumber);
