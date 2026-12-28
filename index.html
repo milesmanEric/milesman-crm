@@ -20066,7 +20066,16 @@ function tripBookedPoints(t){
   function sumPts(arr){
     return (Array.isArray(arr) ? arr : []).reduce(function(a,p){return a+(Number(p&&p.amount)||0);},0);
   }
-  total += sumPts(b.airline && b.airline.pts);
+  // Airline points live on each flight segment (Airline Record > segment);
+  // a trip saved before that only has the flat b.airline.pts.
+  var airRecords = Array.isArray(b.airline && b.airline.records) ? b.airline.records : [];
+  if(airRecords.length){
+    airRecords.forEach(function(r){
+      ((r && r.segments) || []).forEach(function(seg){ total += sumPts(seg && seg.pts); });
+    });
+  } else {
+    total += sumPts(b.airline && b.airline.pts);
+  }
   total += sumPts(b.cruise && b.cruise.pts);
   total += sumPts(b.transfersPts);
   total += sumPts(b.toursPts);
