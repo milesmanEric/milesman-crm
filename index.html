@@ -24576,6 +24576,7 @@ function bookedTripDetailsHtmlInner(bd){
       pointsEntriesSectionHtml(busPts, 'tb-bus-pts-entries', 'tb-bus-pts-add-btn'))+
     bookedCatSectionHtml('insurance','Insurance',
       fld('Carrier',sel('tb-ins-carrier',INSURANCE_CARRIERS,ins.carrier))+
+      fld('Policy Number',inp('tb-ins-policy-number','text',ins.policyNumber))+
       fld('Policy Type',inp('tb-ins-policy-type','text',ins.policyType,'e.g. Luxury'))+
       fld('Premium ($)',inp('tb-ins-premium','number',ins.premium))+
       fld('Coverage Amount ($)',inp('tb-ins-coverage','number',ins.coverageAmount,'Total coverage provided by the policy')))+
@@ -25114,7 +25115,7 @@ function readBookedTripDetails(){
     busInsurancePremium: gn('tb-bus-insurance'),
     busInsuranceCoverage: gn('tb-bus-coverage'),
     insurance: {
-      carrier: gv('tb-ins-carrier'), policyType: gv('tb-ins-policy-type'), premium: gn('tb-ins-premium'), coverageAmount: gn('tb-ins-coverage')
+      carrier: gv('tb-ins-carrier'), policyNumber: gv('tb-ins-policy-number'), policyType: gv('tb-ins-policy-type'), premium: gn('tb-ins-premium'), coverageAmount: gn('tb-ins-coverage')
     },
     totalBudget: gn('tb-budget-total')
   };
