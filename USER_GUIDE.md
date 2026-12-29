@@ -480,7 +480,7 @@ Jetpack (your website's blog-follower/newsletter system) doesn't offer any way f
 2. They create a WordPress **Application Password** (a special login just for this, separate from your real password) and give you the username + Application Password.
 3. In the CRM: **Analytics** tab → **WordPress.com / Jetpack Stats** card → **Set Up Auto-Subscribe**, enter those two values once.
 
-After that, any client marked "Subscriber" is registered with Jetpack automatically too. One thing that never changes: **Jetpack always sends its own confirmation email** to the person before they're an active subscriber — that's built into Jetpack itself, not something this integration can skip, so a new subscriber still needs to click that link.
+After that, any client marked "Subscriber" is registered with Jetpack automatically too. They get **no confirmation or welcome email** from Jetpack, so only check Subscriber for people who have agreed to hear from you. WordPress.com will email you (not them) an "import completed" notice.
 
 If it's never set up, nothing breaks — the CRM just quietly skips the Jetpack push and keeps doing the Mailchimp one.
 
