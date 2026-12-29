@@ -1076,7 +1076,7 @@ function addedAirlineVendors(){
 function airlineList(){
   var names = AIRLINES.slice();
   addedAirlineVendors().forEach(function(v){ if(names.indexOf(v.name)===-1) names.push(v.name); });
-  return names;
+  return names.sort(function(a,b){ return a.localeCompare(b); });
 }
 // "Delta Air Lines" and "delta" are the same airline.
 function airlineMatchKey(name){

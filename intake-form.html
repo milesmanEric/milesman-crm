@@ -913,7 +913,7 @@
   // nickname already on file needs the exact same enrichment path the
   // primary contact gets, not a reduced one.
   function selectOptionsHtml(list){
-    if(list===AIRLINES && window.mmExtraAirlineNames) list = list.concat(window.mmExtraAirlineNames());
+    if(list===AIRLINES) list = list.concat(window.mmExtraAirlineNames ? window.mmExtraAirlineNames() : []).sort(function(a,b){ return a.localeCompare(b); });
     return '<option value="">No preference</option>'+list.map(function(x){return '<option>'+x+'</option>';}).join('')+'<option>Other</option>';
   }
   function travelerBlockHtml(n){
