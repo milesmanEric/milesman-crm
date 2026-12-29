@@ -5901,10 +5901,12 @@ async function syncClientToMailchimp(client){
 // Clients page). Silent on success (no toast) since this is meant to run
 // unattended in the background the same way the blog-follower sync itself
 // does — only surfaces a debugLog line and, on failure, a toast, so a
-// misconfigured Mailchimp connection doesn't go unnoticed.
+// misconfigured Mailchimp connection doesn't go unnoticed. Resolves false only
+// on a real failure, so a caller can hold back the next step.
 function autoSyncSubscriberToMailchimp(client){
-  syncClientToMailchimp(client).then(function(){
+  return syncClientToMailchimp(client).then(function(){
     debugLog('Mailchimp: synced '+client.email);
+    return true;
   }).catch(function(e){
     var msg = (e&&e.message)||String(e);
     debugLog('Mailchimp: auto-sync failed for '+client.email+' — '+msg);
@@ -5913,7 +5915,9 @@ function autoSyncSubscriberToMailchimp(client){
     // surface a toast for an actual failure once an audience IS chosen.
     if(msg.indexOf('No Mailchimp audience selected')===-1){
       toast('Mailchimp sync failed for '+client.email+': '+msg,'err');
+      return false;
     }
+    return true;
   });
 }
 // Unlike syncClientToMailchimp() (which only ever sets status_if_new, so it
@@ -6003,8 +6007,8 @@ function disconnectJetpackSub(){
 }
 async function syncClientToJetpack(client){
   if(!client.email || optedOutBy(client.email)) return;
-  // Jetpack sends a confirmation email, so ask Mailchimp first: someone who
-  // unsubscribed there must not get one.
+  // This adds them straight to the list, so ask Mailchimp first: someone who
+  // unsubscribed there must not be re-added.
   var listId = localStorage.getItem(MAILCHIMP_LIST_KEY);
   if(listId){
     try{
@@ -6032,12 +6036,11 @@ async function syncClientToJetpack(client){
 }
 // Auto-sync entry point — same trigger points as autoSyncSubscriberToMailchimp
 // (a client newly marked Subscriber, either at creation or via the Sub
-// checkbox toggle later). Jetpack Subscriptions sends its own confirmation
-// email to the address before it counts as an active subscriber — this call
-// only registers the pending sign-up, it can't skip that confirmation step.
+// checkbox toggle later). The WordPress snippet adds the address through
+// Jetpack's subscriber import, so no confirmation or welcome email is sent.
 function autoSyncSubscriberToJetpack(client){
   syncClientToJetpack(client).then(function(){
-    debugLog('Jetpack: subscribe request sent for '+client.email);
+    debugLog('Jetpack: subscriber import started for '+client.email);
   }).catch(function(e){
     var msg = (e&&e.message)||String(e);
     debugLog('Jetpack: auto-sync failed for '+client.email+' — '+msg);
@@ -6051,13 +6054,16 @@ function autoSyncSubscriberToJetpack(client){
 // additional traveler, a resolved Pending Traveler Match) are created with
 // isSubscriber:true, but unlike the Add Client form they used to never push
 // that to Mailchimp/Jetpack, so they showed as subscribers in the CRM only.
-// Called right after such a client is pushed onto db.clients. Both syncs are
+// Called right after such a client is pushed onto db.clients. Mailchimp goes
+// first, and Jetpack only once that has worked (or Mailchimp isn't set up on
+// this device). Both syncs are
 // silent no-ops when the connection isn't set up on this device, and skip
 // clients with no email.
 function autoSyncNewImportedSubscriber(client){
   if(!client || !client.isSubscriber || !client.email) return;
-  autoSyncSubscriberToMailchimp(client);
-  autoSyncSubscriberToJetpack(client);
+  autoSyncSubscriberToMailchimp(client).then(function(ok){
+    if(ok) autoSyncSubscriberToJetpack(client);
+  });
 }
 
 // ── Outlook Contacts auto-sync ──────────────────────────────────────────────
@@ -29240,7 +29246,7 @@ function renderAnalytics(){
           ? '<span style="color:#166534">&#9989; Connected</span> &nbsp; <button class="cancel-btn" id="jetpack-sub-change">Change</button> <button class="cancel-btn" id="jetpack-sub-disconnect">Disconnect</button>'
           : '<button class="add-btn" id="jetpack-sub-setup">Set Up Auto-Subscribe</button>')+
         (jetpackSubConfigured ? '' :
-          '<div style="color:#888;margin-top:6px">Requires a small snippet installed on the WordPress site (see wordpress-snippets/jetpack-subscribe-endpoint.php) since Jetpack has no public API for adding subscribers. Clients checked "Subscriber" get pushed here automatically — they still get Jetpack\'s own confirmation email before it counts as active.</div>')+
+          '<div style="color:#888;margin-top:6px">Requires a small snippet installed on the WordPress site (see wordpress-snippets/jetpack-subscribe-endpoint.php) since Jetpack has no public API for adding subscribers. Clients checked "Subscriber" get pushed here automatically — they get no confirmation or welcome email.</div>')+
       '</div>'+
       (db.jetpackRemovalQueue.length ? (
         '<div style="margin-top:12px;padding-top:12px;border-top:1px solid #f0f0f0;font-size:12px">'+

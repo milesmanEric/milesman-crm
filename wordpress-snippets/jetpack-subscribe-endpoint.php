@@ -10,15 +10,16 @@
  * hosted on GitHub Pages) can register a new subscriber automatically
  * whenever someone is marked "Subscriber" in the CRM.
  *
- * It calls Jetpack_Subscriptions::subscribe(), the same internal method
- * Jetpack's own subscribe widget/block uses. That's not a documented public
- * API, so if a future Jetpack update renames or removes it, this will start
- * returning "jetpack_unavailable" errors — check this file first if that
- * happens.
+ * It runs the same WordPress.com subscriber import as WP Admin's "Add
+ * subscribers" screen, so the person is added directly: no confirmation
+ * email, and (send_welcome_email = false) no welcome email either. Only add
+ * people who have agreed to be emailed. WordPress.com emails the importing
+ * user an "import completed" notice, and may refuse a new import while an
+ * earlier one is still running.
  *
- * Registering the subscription does NOT make it active immediately —
- * Jetpack still emails the address its own confirmation link, and the
- * person has to click it, exactly like using the subscribe widget by hand.
+ * The import runs as the WordPress user that owns the Application Password,
+ * so that user's account must be connected to WordPress.com (Jetpack → My
+ * Jetpack).
  *
  * ── INSTALLATION ──────────────────────────────────────────────────────────
  * 1. Easiest: install the free "Code Snippets" plugin, create a new snippet,
@@ -63,44 +64,44 @@ function milesman_crm_add_jetpack_subscriber(WP_REST_Request $request)
     }
 
     if (
-        !class_exists('Jetpack_Subscriptions')
-        || !method_exists('Jetpack_Subscriptions', 'init')
-        || !method_exists('Jetpack_Subscriptions', 'subscribe')
+        !class_exists('Automattic\\Jetpack\\Connection\\Client')
+        || !class_exists('Automattic\\Jetpack\\Connection\\Manager')
     ) {
-        return new WP_Error(
-            'jetpack_unavailable',
-            'Jetpack Subscriptions isn\'t active on this site (module missing, or Jetpack changed its internals — see the comment at the top of jetpack-subscribe-endpoint.php).',
-            array('status' => 500)
-        );
+        return new WP_Error('jetpack_unavailable', 'Jetpack isn\'t active on this site.', array('status' => 500));
     }
 
-    // subscribe() is an instance method (calling it statically is a fatal
-    // error), so go through the module's singleton. $async = false makes it
-    // return the real per-address result; the default (true) just queues the
-    // call for shutdown and returns null, which would hide every failure.
-    $result = Jetpack_Subscriptions::init()->subscribe($email, 0, false);
-
-    if (is_wp_error($result)) {
-        return $result;
+    $blog_id = \Automattic\Jetpack\Connection\Manager::get_site_id();
+    if (is_wp_error($blog_id)) {
+        return $blog_id;
     }
 
-    $first = is_array($result) ? reset($result) : null;
+    // Same request Jetpack's "Add subscribers" screen makes. The body must be
+    // JSON: WordPress.com rejects a form-encoded one as unauthenticated.
+    $response = \Automattic\Jetpack\Connection\Client::wpcom_json_api_request_as_user(
+        sprintf('/sites/%d/subscribers/import', (int) $blog_id),
+        '2',
+        array('method' => 'POST', 'headers' => array('Content-Type' => 'application/json')),
+        wp_json_encode(array(
+            'emails'             => array($email),
+            'parse_only'         => false,
+            'send_welcome_email' => false,
+        )),
+        'wpcom'
+    );
 
-    if ($first === true) {
-        // Jetpack accepted the sign-up and is emailing the confirmation link.
-        return rest_ensure_response(array('success' => true, 'email' => $email, 'status' => 'confirming'));
+    if (is_wp_error($response)) {
+        return $response;
     }
 
-    if (is_wp_error($first) && in_array($first->get_error_code(), array('active', 'pending'), true)) {
-        // Already subscribed, or a confirmation email is already outstanding.
-        return rest_ensure_response(array('success' => true, 'email' => $email, 'status' => $first->get_error_code()));
+    $code = (int) wp_remote_retrieve_response_code($response);
+    $body = json_decode(wp_remote_retrieve_body($response), true);
+
+    if ($code < 200 || $code >= 300 || empty($body['upload_id'])) {
+        $message = !empty($body['message']) ? $body['message'] : 'WordPress.com did not start the subscriber import.';
+        return new WP_Error('subscribe_failed', $message, array('status' => $code >= 400 ? $code : 502));
     }
 
-    if (is_wp_error($first)) {
-        return $first;
-    }
-
-    return new WP_Error('subscribe_failed', 'Jetpack did not return a subscribe result.', array('status' => 502));
+    return rest_ensure_response(array('success' => true, 'email' => $email, 'status' => 'importing'));
 }
 
 /**
