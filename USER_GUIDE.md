@@ -150,6 +150,8 @@ A directory of corporate clients (company accounts, as opposed to an individual 
 
 ## Trips
 
+**Adding an airline:** in the trip form, type the name in an Airline picklist and click **+ Add**. It joins the CRM's airline picklists and the Book a Trip form, and its logo is looked up automatically. If no logo is found, upload one on the airline's Supplier record.
+
 **Adding a trip**: Trips page → **+ Add Trip**, or open a client and add a trip from there. Client and Destination are the only required fields.
 
 **Every trip on the Trips page starts collapsed** as a one-line summary (client, destination, dates, and its total revenue if it has any on file) — click it to expand and see the full row (flight, status, points, value, product, supplier, invoice #, edit/delete). Click it again to collapse it back. The ▾/▸ arrow on the left shows which state it's in. The **Trips** stat above the table counts these summary lines, not raw trip records — so it won't go up just because one trip happens to have several linked legs. For a multi-leg trip (see **Linked Trips** below), the collapsed line shows the combined revenue across every leg, not just one of them — and this same collapsed-line format (with revenue) shows up on the Dashboard's upcoming-trips list too.
