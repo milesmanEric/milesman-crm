@@ -5901,10 +5901,12 @@ async function syncClientToMailchimp(client){
 // Clients page). Silent on success (no toast) since this is meant to run
 // unattended in the background the same way the blog-follower sync itself
 // does — only surfaces a debugLog line and, on failure, a toast, so a
-// misconfigured Mailchimp connection doesn't go unnoticed.
+// misconfigured Mailchimp connection doesn't go unnoticed. Resolves false only
+// on a real failure, so a caller can hold back the next step.
 function autoSyncSubscriberToMailchimp(client){
-  syncClientToMailchimp(client).then(function(){
+  return syncClientToMailchimp(client).then(function(){
     debugLog('Mailchimp: synced '+client.email);
+    return true;
   }).catch(function(e){
     var msg = (e&&e.message)||String(e);
     debugLog('Mailchimp: auto-sync failed for '+client.email+' — '+msg);
@@ -5913,7 +5915,9 @@ function autoSyncSubscriberToMailchimp(client){
     // surface a toast for an actual failure once an audience IS chosen.
     if(msg.indexOf('No Mailchimp audience selected')===-1){
       toast('Mailchimp sync failed for '+client.email+': '+msg,'err');
+      return false;
     }
+    return true;
   });
 }
 // Unlike syncClientToMailchimp() (which only ever sets status_if_new, so it
@@ -6050,13 +6054,16 @@ function autoSyncSubscriberToJetpack(client){
 // additional traveler, a resolved Pending Traveler Match) are created with
 // isSubscriber:true, but unlike the Add Client form they used to never push
 // that to Mailchimp/Jetpack, so they showed as subscribers in the CRM only.
-// Called right after such a client is pushed onto db.clients. Both syncs are
+// Called right after such a client is pushed onto db.clients. Mailchimp goes
+// first, and Jetpack only once that has worked (or Mailchimp isn't set up on
+// this device). Both syncs are
 // silent no-ops when the connection isn't set up on this device, and skip
 // clients with no email.
 function autoSyncNewImportedSubscriber(client){
   if(!client || !client.isSubscriber || !client.email) return;
-  autoSyncSubscriberToMailchimp(client);
-  autoSyncSubscriberToJetpack(client);
+  autoSyncSubscriberToMailchimp(client).then(function(ok){
+    if(ok) autoSyncSubscriberToJetpack(client);
+  });
 }
 
 // ── Outlook Contacts auto-sync ──────────────────────────────────────────────
