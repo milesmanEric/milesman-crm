@@ -81,8 +81,72 @@ module.exports = async (req, res) => {
   if (req.query && req.query.op === 'generate') {
     return handleGenerate(req, res);
   }
+  if (req.query && req.query.op === 'airlines') {
+    return handleAirlines(req, res);
+  }
   return handlePublish(req, res);
 };
+
+// Airlines added in the CRM's trip form -> airlines-data.json, read by the
+// public Book a Trip forms (airlines-extra.js).
+async function handleAirlines(req, res) {
+  const expectedSecret = process.env.MKT_CAL_PUBLISH_SECRET;
+  const githubToken = process.env.GITHUB_TOKEN;
+  if (!expectedSecret || !githubToken) {
+    res.status(500).json({ error: 'server_not_configured' });
+    return;
+  }
+  const body = req.body || {};
+  if (body.secret !== expectedSecret) {
+    res.status(401).json({ error: 'invalid_secret' });
+    return;
+  }
+  if (!Array.isArray(body.airlines) || body.airlines.length > 100) {
+    res.status(400).json({ error: 'invalid_airlines' });
+    return;
+  }
+  const airlines = body.airlines.map((a) => {
+    const logo = String((a && a.logo) || '');
+    return {
+      name: String((a && a.name) || '').replace(/[<>"`]/g, '').trim().slice(0, 60),
+      logo: logo.length < 200000 && /^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(logo) ? logo : ''
+    };
+  }).filter((a) => a.name);
+
+  const apiBase = `https://api.github.com/repos/${GITHUB_OWNER}/${GITHUB_REPO}/contents/airlines-data.json`;
+  const ghHeaders = {
+    Authorization: `Bearer ${githubToken}`,
+    Accept: 'application/vnd.github+json',
+    'Content-Type': 'application/json'
+  };
+  try {
+    let sha;
+    const getResp = await fetch(`${apiBase}?ref=${GITHUB_BRANCH}`, { headers: ghHeaders });
+    if (getResp.ok) {
+      sha = (await getResp.json()).sha;
+    } else if (getResp.status !== 404) {
+      res.status(502).json({ error: 'github_lookup_failed' });
+      return;
+    }
+    const putResp = await fetch(apiBase, {
+      method: 'PUT',
+      headers: ghHeaders,
+      body: JSON.stringify({
+        message: 'Auto-publish added airlines',
+        content: Buffer.from(JSON.stringify({ airlines }, null, 2)).toString('base64'),
+        branch: GITHUB_BRANCH,
+        ...(sha ? { sha } : {})
+      })
+    });
+    if (!putResp.ok) {
+      res.status(502).json({ error: 'github_write_failed' });
+      return;
+    }
+    res.status(200).json({ success: true, count: airlines.length });
+  } catch (e) {
+    res.status(500).json({ error: 'proxy_error', error_description: e.message });
+  }
+}
 
 async function handlePublish(req, res) {
   const expectedSecret = process.env.MKT_CAL_PUBLISH_SECRET;

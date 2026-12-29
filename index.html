@@ -1066,6 +1066,101 @@ function hotelBrandList(){
   });
   return names.sort(function(a,b){ return a.localeCompare(b); });
 }
+// Trip airline picklists: the built-in AIRLINES plus every Airline supplier
+// added with the trip form's "+ Add" button (vendor.inAirlinePicklist).
+// Deliberately not every Airline supplier: the ones synced from Travel Agent
+// bookmarks use long names ("Delta Air Lines") that would duplicate these.
+function addedAirlineVendors(){
+  return (db.vendors||[]).filter(function(v){ return v.category==='Airline' && v.inAirlinePicklist && v.name && AIRLINES.indexOf(v.name)===-1; });
+}
+function airlineList(){
+  var names = AIRLINES.slice();
+  addedAirlineVendors().forEach(function(v){ if(names.indexOf(v.name)===-1) names.push(v.name); });
+  return names;
+}
+// "Delta Air Lines" and "delta" are the same airline.
+function airlineMatchKey(name){
+  return String(name||'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim().replace(/ (airlines|air lines|airways)$/,'');
+}
+function airlineSelectWithAddBtnHtml(selectHtml, addBtnClass, addBtnId){
+  return '<div style="display:flex;gap:6px;align-items:flex-start">'+
+    '<div style="flex:1">'+searchableSelectWrap(selectHtml,'Search airlines...')+'</div>'+
+    '<button type="button" '+(addBtnId?'id="'+addBtnId+'" ':'')+(addBtnClass?'class="'+addBtnClass+'" ':'')+'title="Add the airline typed here to the picklist (also adds it to the Book a Trip form)" style="padding:5px 10px;border-radius:6px;border:1px solid #d1d5db;background:#fff;color:#2563eb;cursor:pointer;font-size:11px;font-family:inherit;white-space:nowrap;height:34px">+ Add</button>'+
+  '</div>';
+}
+// Adds the airline typed into an Airline picklist's search box (or selects it
+// if already listed). Its logo is looked up by scheduleSupplierLogoLookup()
+// and the Book a Trip list republished by scheduleAirlinePublish(), both
+// triggered by saveDB().
+function addTypedAirline(airlineSel){
+  if(!airlineSel) return;
+  var wrap = airlineSel.closest('.searchable-select');
+  var typed = ((wrap && wrap.querySelector('.searchable-select-input'))||{}).value||'';
+  typed = typed.replace(/[<>"`]/g,'').replace(/\s+/g,' ').trim().slice(0,60);
+  if(!typed){ toast('Type an airline name first','err'); return; }
+  var key = airlineMatchKey(typed);
+  if(!key){ toast('Type an airline name first','err'); return; }
+  var finalName = airlineList().find(function(n){ return airlineMatchKey(n)===key; });
+  if(finalName){
+    toast(finalName+' is already in the list — selected it','ok');
+  } else {
+    snapshot('Add airline');
+    var vendor = db.vendors.find(function(v){ return v.category==='Airline' && airlineMatchKey(v.name)===key; });
+    if(!vendor){
+      vendor = {id:newId('V',db.vendors), name:typed, type:'Supplier', category:'Airline', notesLog:[], clientIds:[]};
+      db.vendors.push(vendor);
+      syncAgentPortalsToSuppliers();
+    }
+    vendor.inAirlinePicklist = true;
+    finalName = vendor.name;
+    saveDB();
+    toast(finalName+' added to the airline list — looking up its logo','ok');
+  }
+  // Refresh every airline picklist on screen, keeping each one's selection.
+  document.querySelectorAll('#tai, select.flight-entry-airline').forEach(function(s){
+    var val = s===airlineSel ? finalName : s.value;
+    s.innerHTML = '<option value="">'+(s.id==='tai'?'Select...':'-- Select --')+'</option>'+selOpts(airlineList(), val);
+    s.value = val;
+    var w = s.closest('.searchable-select');
+    if(w) ssSyncInputToSelect(w);
+  });
+  airlineSel.dispatchEvent(new Event('change', {bubbles:true}));
+}
+// Publishes the added airlines (name + logo) to airlines-data.json, which the
+// public Book a Trip forms read. Same server route and secret as the Marketing
+// Calendar publish — see vercel-endpoints/marketing-calendar-publish.js.
+var _airlinePublishTimer = null;
+function airlinePublishList(){
+  return addedAirlineVendors().map(function(v){ return {name:v.name, logo:v.logoDataUri||''}; });
+}
+function scheduleAirlinePublish(){
+  if(!MKT_CAL_PUBLISH_URL || !MKT_CAL_PUBLISH_SECRET) return;
+  var fingerprint = JSON.stringify(airlinePublishList());
+  var last = localStorage.getItem('mm_last_published_airlines');
+  // A device that has never added an airline must not blank the public list.
+  if(fingerprint===last || (last===null && fingerprint==='[]')) return;
+  clearTimeout(_airlinePublishTimer);
+  _airlinePublishTimer = setTimeout(function(){ _airlinePublishTimer = null; publishAirlines(); }, 4000);
+}
+async function publishAirlines(){
+  var list = airlinePublishList();
+  try{
+    var r = await fetch(MKT_CAL_PUBLISH_URL+'?op=airlines', {
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({secret: MKT_CAL_PUBLISH_SECRET, airlines: list})
+    });
+    if(r.ok){
+      localStorage.setItem('mm_last_published_airlines', JSON.stringify(list));
+      debugLog('Airlines: published '+list.length+' added airline(s) to the Book a Trip form');
+    } else {
+      debugLog('Airlines: publish failed (status '+r.status+') — will retry on the next save');
+      toast('Could not add the airline to the Book a Trip form yet (status '+r.status+')','err');
+    }
+  }catch(e){
+    debugLog('Airlines: publish failed — '+e.message+' — will retry on the next save');
+  }
+}
 // Redeemable free-night award certificates — not ordinary loyalty points
 // (those are mileageBalances/hotelBalances on the client record), these are
 // the fixed-category certificates Marriott (issued in flat point-value
@@ -2793,6 +2888,7 @@ function saveDB(){
   try{ scheduleOutlookContactSync(); }catch(e){}
   try{ scheduleSupplierLogoLookup(); }catch(e){}
   try{ scheduleMarketingCalendarPublish(); }catch(e){}
+  try{ scheduleAirlinePublish(); }catch(e){}
   try{
     normalizePhones(db);
     recordGoodDbCounts();
@@ -3342,6 +3438,8 @@ async function loadDB(){
     }
     // Adds each supplier's own logo (if it has one) to the email logo tables.
     applySupplierLogosToTables();
+    // Retries an airline publish that failed earlier (e.g. before the server was updated).
+    try{ scheduleAirlinePublish(); }catch(e){}
     // Copies every Travel Agent bookmark onto its matching Supplier record
     // (and picks up suppliers/bookmarks added by imports or restores).
     if(syncAgentPortalsToSuppliers().changed){
@@ -8578,7 +8676,7 @@ var QUOTE_TEMPLATE_LINES = ['Virgin Voyages','Princess','Royal Caribbean','Ritz 
 // value of the `logoKey` field.
 const TRAVEL_ITEM_TYPES = {
   'Airline': {fields:[
-    {key:'airline', label:'Airline', opts:AIRLINES},
+    {key:'airline', label:'Airline', optsFn:function(){ return airlineList(); }},
     {key:'flightNumber', label:'Flight Number(s)', ph:'e.g. AA 123 / AA 456'},
     {key:'origin', label:'From', ph:'e.g. JFK'},
     {key:'destination', label:'To', ph:'e.g. LAX'},
@@ -22408,7 +22506,7 @@ function openClientForm(id){
       referredByFieldsHtml('f', d)+
       discountsFieldHtml('fdis', d.discounts, d.discountOther)+
       interestsFieldHtml('fint', d.interests, d.interestOther)+
-      fld('Preferred Airline',sel('fpa',AIRLINES,d.preferredAirline))+fld('Preferred Hotel',sel('fph',HOTELS,d.preferredHotel))+fld('Preferred Cruise Line',sel('fpc',CRUISE_LINES,d.preferredCruiseLine))+
+      fld('Preferred Airline',sel('fpa',airlineList(),d.preferredAirline))+fld('Preferred Hotel',sel('fph',HOTELS,d.preferredHotel))+fld('Preferred Cruise Line',sel('fpc',CRUISE_LINES,d.preferredCruiseLine))+
       balanceGrid('Mileage Balances','mb',AIRLINES,d.mileageBalances,AIRLINE_STATUS)+
       balanceGrid('Hotel Point Balances','hb',HOTELS,d.hotelBalances,HOTEL_STATUS)+
       balanceGrid('Cruise Line Loyalty','cl',CRUISE_LINES,d.cruiseBalances,CRUISE_STATUS)+
@@ -22909,7 +23007,7 @@ function pointsProgramOptionsHtml(selected){
   // transferredFromOptionsHtml's own "Banks" group already uses, rather
   // than by the specific card product name.
   return '<option value="">Select...</option>'+
-    '<optgroup label="Airlines">'+opts(AIRLINES)+'</optgroup>'+
+    '<optgroup label="Airlines">'+opts(airlineList())+'</optgroup>'+
     '<optgroup label="Hotels">'+opts(hotelBrandList())+'</optgroup>'+
     '<optgroup label="Banks">'+opts(BANK_POINTS_PROGRAMS)+'</optgroup>';
 }
@@ -22926,7 +23024,7 @@ function transferredFromOptionsHtml(selected){
   function opts(list){ return list.map(function(o){return '<option value="'+o+'"'+(o===selected?' selected':'')+'>'+escHtml(o)+'</option>';}).join(''); }
   return '<option value="">-- Select --</option>'+
     '<optgroup label="Banks">'+opts(BANK_POINTS_PROGRAMS)+'</optgroup>'+
-    '<optgroup label="Airlines">'+opts(AIRLINES)+'</optgroup>'+
+    '<optgroup label="Airlines">'+opts(airlineList())+'</optgroup>'+
     '<optgroup label="Hotels">'+opts(hotelBrandList())+'</optgroup>'+
     '<optgroup label="Credit Cards">'+opts(CREDIT_CARDS)+'</optgroup>';
 }
@@ -24150,7 +24248,7 @@ function flightEntryRowInnerHtml(entry){
     '</div>'+
     '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">'+
       '<div class="field"><label>Record Number</label><input class="flight-entry-recordnum" type="text" value="'+(entry.recordNumber||'').toString().replace(/"/g,'&quot;')+'" placeholder="e.g. ABC123"></div>'+
-      '<div class="field"><label>Airline</label><select class="flight-entry-airline"><option value="">-- Select --</option>'+selOpts(AIRLINES,entry.airline)+'</select></div>'+
+      '<div class="field"><label>Airline</label>'+airlineSelectWithAddBtnHtml('<select class="flight-entry-airline"><option value="">-- Select --</option>'+selOpts(airlineList(),entry.airline)+'</select>','flight-airline-add-btn')+'</div>'+
       '<div class="field"><label>Flight Number</label><input class="flight-entry-num" type="text" value="'+(entry.flightNumber||'').toString().replace(/"/g,'&quot;')+'" placeholder="e.g. DL123"></div>'+
       '<div class="field"><label>Origin</label><input class="flight-entry-origin" type="text" value="'+(entry.origin||'').toString().replace(/"/g,'&quot;')+'" placeholder="e.g. JFK"></div>'+
       '<div class="field"><label>Destination</label><input class="flight-entry-dest" type="text" value="'+(entry.destination||'').toString().replace(/"/g,'&quot;')+'" placeholder="e.g. LAX"></div>'+
@@ -24737,6 +24835,11 @@ function bindBookedTripDetailsListeners(){
         }
         return;
       }
+      var addAirlineNameBtn = e.target.closest ? e.target.closest('.flight-airline-add-btn') : null;
+      if(addAirlineNameBtn){
+        addTypedAirline(addAirlineNameBtn.closest('.flight-entry-row').querySelector('.flight-entry-airline'));
+        return;
+      }
       var addFlightBtn = e.target.closest ? e.target.closest('.record-flight-add-btn') : null;
       if(addFlightBtn){
         var container = addFlightBtn.closest('.airline-record-row').querySelector('.record-flight-entries');
@@ -25236,7 +25339,7 @@ function openTripForm(id){
       fld('Origin',inp('tor','text',d.origin,'e.g. JFK'))+fld('Destination',inp('tde','text',d.destination,'e.g. Tokyo, Japan'))+
       fld('Depart Date',inp('tdd','date',d.departDate))+fld('Return Date',inp('trd','date',d.returnDate))+
       fld('Status',sel('tst',STATUSES,d.status||'Planning'))+fld('Trip Type',sel('tty',TYPES,d.type||'Leisure'))+
-      fld('Airline',sel('tai',AIRLINES,d.airline))+fld('Class of Service',sel('tcl',CLASSES,d.flightClass||'Economy'))+
+      fld('Airline',airlineSelectWithAddBtnHtml(sel('tai',airlineList(),d.airline),null,'btn-add-airline'))+fld('Class of Service',sel('tcl',CLASSES,d.flightClass||'Economy'))+
       fld('Hotel Brand',hotelBrandFieldWithAddBtnHtml(sel('tho',hotelBrandList(),d.hotel),null,'btn-add-hotel-brand'))+fld('Hotel Property',hotelPropertyFieldWithAddBtnHtml('<select id="thp">'+hotelPropertyOptionsHtml(d.hotel,d.hotelProperty)+'</select>',null,'btn-add-hotel-property'))+fld('Hotel Nights',inp('thn','number',d.hotelNights||0))+
       hotelCertificatesFieldHtml(d.hotelCertificates)+
       fld('Cruise Line',sel('tcr',CRUISE_LINES,d.cruiseLine))+fld('Ship Name','<select id="tship">'+shipOptionsHtml(d.cruiseLine,d.shipName)+'</select>')+
@@ -25307,6 +25410,8 @@ function openTripForm(id){
       if(propWrap) ssSyncInputToSelect(propWrap);
     }
   });
+  var addAirlineBtn = document.getElementById('btn-add-airline');
+  if(addAirlineBtn) addAirlineBtn.addEventListener('click',function(){ addTypedAirline(document.getElementById('tai')); });
   var addHotelBrandBtn = document.getElementById('btn-add-hotel-brand');
   if(addHotelBrandBtn) addHotelBrandBtn.addEventListener('click',function(){ addTypedHotelBrand(document.getElementById('tho')); });
   var addHotelPropBtn = document.getElementById('btn-add-hotel-property');

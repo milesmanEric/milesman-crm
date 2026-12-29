@@ -719,6 +719,8 @@ In `index.html`, `runTextSync()` posts the clients' phone numbers and gets back 
 
 ## 5. The Public Intake Form ("Book a Trip")
 
+**Added airlines:** the trip form's Airline "+ Add" creates (or flags) an Airline supplier with `inAirlinePicklist`. `publishAirlines()` in `index.html` posts those names and logos to `marketing-calendar-publish?op=airlines`, which commits `airlines-data.json`; `airlines-extra.js` adds them to the airline picklists on both public forms. Added airlines do not appear in the mileage-balance grids.
+
 [intake-form.html](intake-form.html) is a standalone page with no dependency on index.html — it duplicates the constants it needs (`AIRLINES`, `HOTELS`, `CRUISE_LINES`, `CAR_RENTALS`, `CREDIT_CARDS`, `AIRLINE_CREDIT_CARDS`, `HOTEL_CREDIT_CARDS`, their status-tier maps, `SHIPS_BY_CRUISE_LINE`, cabin-type maps, the Transfers car-type list `Car/SUV/Van/Any` = CRM's `TRANSFER_CAR_TYPES`) so they must be **kept in sync by hand** whenever one file's list changes — there is no shared module.
 
 ### Structure
