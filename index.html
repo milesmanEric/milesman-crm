@@ -106,6 +106,10 @@ nav{padding:10px 8px}
   .tbl-wrap table.tbl-planner tr td:nth-child(8):before{content:'Due Date'}
   .tbl-wrap table.tbl-planner tr td:nth-child(9):before{content:'Trip'}
 
+  /* Stat drill-down pop-ups: label each value with its own column heading,
+     not the Client table labels above. */
+  .tbl-wrap table.tbl-drill tr td:nth-child(n):before{content:attr(data-label)}
+
   /* Stats grid 2 col on mobile */
   .stats-grid{grid-template-columns:repeat(2,1fr)}
 
@@ -20539,7 +20543,7 @@ function renderDash(){
     // showed Completed/Upcoming trips here, which silently hid any
     // Planning/In Progress/Cancelled trip's revenue from the very list
     // meant to explain the total it was still counted in.
-    openStatDrilldownModal('Total Revenue', tripHeaders, db.trips.map(tripRow));
+    openStatDrilldownModal('Total Revenue', ['Client','Destination','Depart','Status','Revenue'], db.trips.map(tripRow));
   });
   var statDashPts = $('stat-dash-pts');
   if(statDashPts) statDashPts.addEventListener('click', function(){
@@ -20981,7 +20985,7 @@ function openStatDrilldownModal(title, headers, rows){
     var list = sortedRows();
     var bodyRows = list.map(function(r){
       return '<tr class="stat-drilldown-row" style="cursor:pointer">'+
-        r.cells.map(function(c){return '<td style="padding:8px 12px;font-size:13px;color:#374151">'+c+'</td>';}).join('')+
+        r.cells.map(function(c,i){return '<td data-label="'+escHtml(headers[i]||'')+'" style="padding:8px 12px;font-size:13px;color:#374151">'+c+'</td>';}).join('')+
       '</tr>';
     }).join('');
     var headerHtml = headers.map(function(h,i){
@@ -20991,7 +20995,7 @@ function openStatDrilldownModal(title, headers, rows){
     $('modal').innerHTML =
       '<div class="modal-hdr"><div class="modal-title">'+title+'</div><button class="close-btn" id="modal-close">&#x2715;</button></div>'+
       (rows.length
-        ? '<div class="tbl-wrap" style="max-height:440px;overflow-y:auto"><table><thead><tr>'+headerHtml+'</tr></thead><tbody>'+bodyRows+'</tbody></table></div>'
+        ? '<div class="tbl-wrap" style="max-height:440px;overflow-y:auto"><table class="tbl-drill"><thead><tr>'+headerHtml+'</tr></thead><tbody>'+bodyRows+'</tbody></table></div>'
         : '<div class="empty">No records</div>')+
       '<div class="form-actions form-actions-sticky"><button class="cancel-btn" id="modal-close2">Close</button></div>';
     $('modal-close').addEventListener('click', closeModal);
